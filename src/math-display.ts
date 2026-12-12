@@ -1,5 +1,4 @@
 import { MathfieldElement } from 'mathlive';
-import 'mathlive/fonts.css';
 import type { EnabledKeyLabel } from './keypad';
 
 const sansSerif = { fontFamily: 'sans-serif' } as const;

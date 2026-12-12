@@ -191,6 +191,16 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.key-math {
+  display: inline-block;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.key-math .ML__op-group .ML__cmr {
+  font-family: KaTeX_SansSerif, sans-serif;
+}
+
 .fixed-keypad .key {
   color: #000;
   background: #d4d6db;

@@ -1,3 +1,6 @@
+import { convertLatexToMarkup } from 'mathlive';
+import 'mathlive/static.css';
+
 const answerFormatKeys = ['ENG', '<-', 'frac/decimal'] as const;
 
 const fixedRows = [
@@ -26,14 +29,61 @@ const scientificRows = {
   ],
 } as const;
 
-/** Visible label that identifies a key in the calculator layout. */
+/** Identifier for a key in the calculator layout. */
 type KeyLabel = typeof fixedRows[number][number] |
   typeof scientificRows[keyof typeof scientificRows][number][number];
 
-/** Visible key label with an implemented calculator action. */
+/** Key identifier with an implemented calculator action. */
 export type EnabledKeyLabel = Exclude<KeyLabel, typeof answerFormatKeys[number]>;
 
 const disabledKeys = new Set<KeyLabel>(answerFormatKeys);
+const textKeyLabels = new Set<KeyLabel>(['ENG', 'AC', 'DEL', 'ANS']);
+
+const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
+  '<-': '\\leftarrow',
+  '×': '\\times',
+  '÷': '\\div',
+  '−': '-',
+  'x/y': '\\frac{x}{y}',
+  '^': 'x^y',
+  'x²': 'x^2',
+  'x³': 'x^3',
+  'x⁻¹': 'x^{-1}',
+  '10ˣ': '10^x',
+  'eˣ': 'e^x',
+  '×10ⁿ': '\\times 10^n',
+  '√': '\\sqrt{x}',
+  '∛': '\\sqrt[3]{x}',
+  'ⁿ√': '\\sqrt[n]{x}',
+  log: '\\log',
+  ln: '\\ln',
+  'logₐ': '\\log_a',
+  '|x|': '\\lvert x\\rvert',
+  '∫': '\\int',
+  'd/dx': '\\frac{d}{dx}',
+  sin: '\\sin',
+  cos: '\\cos',
+  tan: '\\tan',
+  'sin⁻¹': '\\sin^{-1}',
+  'cos⁻¹': '\\cos^{-1}',
+  'tan⁻¹': '\\tan^{-1}',
+  sinh: '\\sinh',
+  cosh: '\\cosh',
+  tanh: '\\tanh',
+  'sinh⁻¹': '\\sinh^{-1}',
+  'cosh⁻¹': '\\cosh^{-1}',
+  'tanh⁻¹': '\\tanh^{-1}',
+  '°': '{}^{\\circ}',
+  'π': '\\pi',
+  '∠': '\\angle',
+  Re: '\\operatorname{Re}',
+  Im: '\\operatorname{Im}',
+  arg: '\\arg',
+  conj: '\\overline{x}',
+  nPr: '{}_nP_r',
+  nCr: '{}_nC_r',
+  '%': '\\%',
+};
 
 const keyNames: Partial<Record<KeyLabel, string>> = {
   'x/y': 'Fraction',
@@ -103,9 +153,21 @@ function createKey(label: KeyLabel, onKey: (key: EnabledKeyLabel) => void): HTML
   button.type = 'button';
   button.className = 'key';
   button.dataset.key = label;
-  button.textContent = label;
-  const name = keyNames[label];
-  if (name) button.setAttribute('aria-label', name);
+  button.setAttribute('aria-label', keyNames[label] ?? label);
+  if (label === 'frac/decimal') {
+    button.append('frac/', document.createElement('wbr'), 'decimal');
+  } else if (textKeyLabels.has(label)) {
+    button.textContent = label;
+  } else {
+    const math = document.createElement('span');
+    math.className = 'key-math';
+    math.setAttribute('aria-hidden', 'true');
+    math.innerHTML = convertLatexToMarkup(`\\mathsf{${keyLabelLatex[label] ?? label}}`, {
+      defaultMode: 'inline-math',
+      letterShapeStyle: 'upright',
+    });
+    button.append(math);
+  }
   if (isEnabledKey(label)) {
     const enabledLabel = label;
     /** Dispatch this calculator key. */
