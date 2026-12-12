@@ -45,7 +45,7 @@ export function insertTemplate(field: MathfieldElement, latex: string, style: St
 
   const body = latex.replace(/#[0@?]/g, markSlot);
   field.insert(`\\htmlData{${markerPrefix}${id}-template=group}{${body}}`, {
-    format: 'latex', style, selectionMode: 'placeholder',
+    format: 'latex', style, selectionMode: 'placeholder', scrollIntoView: true,
   });
 }
 
@@ -272,7 +272,10 @@ export function configureTemplateEditing(field: MathfieldElement): void {
       field.selection = { ranges: [slot.range], direction: 'forward' };
     } else if (next !== position) {
       field.position = next;
+    } else {
+      return;
     }
+    field.executeCommand('scrollIntoView');
   }
 
   /**
@@ -302,6 +305,7 @@ export function configureTemplateEditing(field: MathfieldElement): void {
     function applyDeletion(): void {
       if (typeof edit === 'number') {
         field.position = edit;
+        field.executeCommand('scrollIntoView');
       } else if (edit) {
         if (!edit.latex && edit.range[0] === 0 && edit.range[1] === field.lastOffset) {
           // Clear directly so MathLive never mirrors a full selection into its keyboard sink.
@@ -310,7 +314,7 @@ export function configureTemplateEditing(field: MathfieldElement): void {
           return;
         }
         field.selection = { ranges: [edit.range], direction: 'forward' };
-        field.insert(edit.latex, { format: 'latex', selectionMode: 'placeholder' });
+        field.insert(edit.latex, { format: 'latex', selectionMode: 'placeholder', scrollIntoView: true });
       }
     }
     queueMicrotask(applyDeletion);

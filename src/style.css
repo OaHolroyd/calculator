@@ -66,11 +66,15 @@ button:focus-visible {
 }
 
 .display {
+  --expression-min-height: 2.875rem;
+  --result-min-height: 2.375rem;
+  --display-padding: 0.625rem;
   display: grid;
-  grid-template-rows: minmax(2.875rem, 1fr) minmax(2.375rem, auto);
-  flex: 1 0 auto;
+  grid-template-rows: minmax(var(--expression-min-height), 1fr) minmax(var(--result-min-height), auto);
+  flex: 1 0 calc(var(--expression-min-height) + var(--result-min-height) + 2 * var(--display-padding));
+  min-height: 0;
   min-width: 0;
-  padding: 0.625rem;
+  padding: var(--display-padding);
   border-radius: 0.875rem;
   background: #191b1f;
 }
@@ -79,10 +83,6 @@ button:focus-visible {
 .result {
   min-width: 0;
   font-size: clamp(1.4rem, 6vw, 2rem);
-}
-
-.expression {
-  align-self: start;
 }
 
 .display math-field {
@@ -112,6 +112,22 @@ button:focus-visible {
 
 .display math-field::part(container) {
   padding: 0;
+}
+
+.display .expression {
+  overflow: hidden auto;
+  overscroll-behavior: none;
+}
+
+.display .expression::part(container) {
+  touch-action: manipulation;
+}
+
+/* Keep horizontal scrolling in MathLive's content and vertical scrolling on the field. */
+.display .expression::part(content) {
+  overflow: auto hidden;
+  overscroll-behavior-x: none;
+  pointer-events: auto;
 }
 
 .display math-field::part(menu-toggle),
@@ -190,24 +206,27 @@ button:focus-visible {
 .keypads {
   --key-min-size: 2.75rem;
   --key-max-size: 3.5rem;
+  --panel-key-height-ratio: 0.75;
   --key-rows: calc(var(--panel-rows, 1) + var(--fixed-rows, 1));
+  --keypad-height-in-rows: calc(var(--fixed-rows, 1) + var(--panel-rows, 1) * var(--panel-key-height-ratio));
   --keypad-gaps: calc((var(--key-rows) - 2) * var(--key-gap) + var(--section-gap));
   --bottom-padding: calc(0.625rem + env(safe-area-inset-bottom));
-  --key-size: calc((100cqh - var(--keypad-gaps)) / var(--key-rows));
+  --key-size: calc((100cqh - var(--keypad-gaps)) / var(--keypad-height-in-rows));
   display: flex;
   flex-direction: column;
   gap: var(--section-gap);
   container-type: size;
   /* Reserve the maximum keypad height and shrink to fit shorter screens. */
-  flex: 0 1 calc(var(--key-rows) * var(--key-max-size) + var(--keypad-gaps) + var(--bottom-padding));
-  min-height: calc(var(--key-rows) * var(--key-min-size) + var(--keypad-gaps) + var(--bottom-padding));
+  flex: 0 1 calc(var(--keypad-height-in-rows) * var(--key-max-size) + var(--keypad-gaps) + var(--bottom-padding));
+  min-height: calc(var(--keypad-height-in-rows) * var(--key-min-size) + var(--keypad-gaps) + var(--bottom-padding));
   padding-bottom: var(--bottom-padding);
 }
 
 .scientific-panels {
   --key-columns: 6;
+  --panel-key-size: calc(var(--key-size) * var(--panel-key-height-ratio));
   min-height: calc(
-    var(--panel-rows, 1) * (var(--key-size) + var(--key-gap)) - var(--key-gap)
+    var(--panel-rows, 1) * (var(--panel-key-size) + var(--key-gap)) - var(--key-gap)
   );
 }
 
@@ -232,7 +251,7 @@ button:focus-visible {
 
 .key {
   min-width: 0;
-  min-height: var(--key-size);
+  min-height: var(--panel-key-size, var(--key-size));
   padding: 0 0.1rem;
   border: 1px solid transparent;
   border-radius: 0.7rem;

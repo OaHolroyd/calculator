@@ -186,7 +186,7 @@ function mathFont(): typeof sansSerif {
 
 /** Leave page scrolling to the user so the keypad stays in view during entry. */
 function preservePageScroll(): void {
-  // MathLive still scrolls horizontally within the field to show the caret.
+  // MathLive still scrolls the expression in both axes to show the caret.
 }
 
 /**
@@ -205,7 +205,9 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
     if (key === 'rand' || /#[0@?]/.test(latex)) {
       insertTemplate(expression, latex, sansSerif);
     } else {
-      expression.insert(latex, { format: 'latex', style: sansSerif, selectionMode: 'placeholder' });
+      expression.insert(latex, {
+        format: 'latex', style: sansSerif, selectionMode: 'placeholder', scrollIntoView: true,
+      });
     }
   }
 }
