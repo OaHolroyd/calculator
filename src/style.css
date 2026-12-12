@@ -73,9 +73,33 @@ button:focus-visible {
   font-size: clamp(1.4rem, 6vw, 2rem);
 }
 
+.display math-field {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  --caret-color: #ffa14a;
+  --selection-background-color: #67401e;
+  --selection-color: #fff;
+}
+
+.display math-field::part(container) {
+  padding: 0;
+}
+
+.display math-field::part(menu-toggle),
+.display math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
 .result {
   align-self: end;
-  text-align: right;
+}
+
+.result math-field::part(content) {
+  text-align: end;
 }
 
 .scientific-tabs {

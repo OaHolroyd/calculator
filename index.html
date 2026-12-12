@@ -16,8 +16,11 @@
         <button type="button" id="angle-unit" class="angle-unit" aria-label="Angle unit: radians">RAD</button>
       </div>
       <div class="display">
-        <div id="expression" class="expression" aria-label="Expression"></div>
-        <div id="result" class="result" role="status" aria-label="Result"></div>
+        <math-field id="expression" class="expression" aria-label="Expression"
+          math-virtual-keyboard-policy="manual"></math-field>
+        <div class="result" role="status" aria-label="Result">
+          <math-field id="result" read-only></math-field>
+        </div>
       </div>
       <div id="scientific-tabs" class="scientific-tabs" role="tablist" aria-label="Scientific functions"></div>
       <div id="scientific-panels" class="scientific-panels"></div>

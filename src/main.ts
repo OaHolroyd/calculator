@@ -1,7 +1,17 @@
-import { renderKeypad } from './keypad';
+import { renderKeypad, type KeyLabel } from './keypad';
+import { configureMathDisplay, editExpression } from './math-display';
 import './style.css';
 
-renderKeypad();
+const { expression } = configureMathDisplay();
+renderKeypad(handleKey);
+
+/**
+ * Apply a calculator key to the editable expression.
+ * @param key Label of the key that was pressed.
+ */
+function handleKey(key: KeyLabel): void {
+  editExpression(expression, key);
+}
 
 /**
  * Register the offline worker for the built app and report registration failures.

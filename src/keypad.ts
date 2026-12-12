@@ -72,9 +72,10 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
 /**
  * Build a native calculator key with a visible label and an accessible name.
  * @param label Key to render.
+ * @param onKey Callback to run when the key is pressed.
  * @return Button ready to add to a keypad.
  */
-function createKey(label: KeyLabel): HTMLButtonElement {
+function createKey(label: KeyLabel, onKey: (key: KeyLabel) => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'key';
@@ -82,25 +83,39 @@ function createKey(label: KeyLabel): HTMLButtonElement {
   button.textContent = label;
   const name = keyNames[label];
   if (name) button.setAttribute('aria-label', name);
+  button.addEventListener('click', handleKeyClick);
   return button;
+
+  /** Dispatch this calculator key. */
+  function handleKeyClick(): void {
+    onKey(label);
+  }
 }
 
 /**
  * Render each configured row into the keypad in order.
  * @param container Grid that will contain the keys.
  * @param rows Button labels grouped into rows.
+ * @param onKey Callback to run when a key is pressed.
  */
-function renderRows(container: HTMLElement, rows: readonly (readonly KeyLabel[])[]): void {
+function renderRows(
+  container: HTMLElement,
+  rows: readonly (readonly KeyLabel[])[],
+  onKey: (key: KeyLabel) => void,
+): void {
   for (const row of rows) {
     const rowElement = document.createElement('div');
     rowElement.className = 'key-row';
-    rowElement.append(...row.map(createKey));
+    for (const label of row) rowElement.append(createKey(label, onKey));
     container.append(rowElement);
   }
 }
 
-/** Render the fixed keypad and switchable scientific panels. */
-export function renderKeypad(): void {
+/**
+ * Render the fixed keypad and switchable scientific panels.
+ * @param onKey Callback to run when a calculator key is pressed.
+ */
+export function renderKeypad(onKey: (key: KeyLabel) => void): void {
   const tabs = document.getElementById('scientific-tabs')!;
   const panels = document.getElementById('scientific-panels')!;
   const fixed = document.getElementById('fixed-keypad')!;
@@ -121,7 +136,7 @@ export function renderKeypad(): void {
     panel.className = 'keypad';
     panel.setAttribute('role', 'tabpanel');
     panel.setAttribute('aria-labelledby', tab.id);
-    renderRows(panel, rows);
+    renderRows(panel, rows, onKey);
     maxRows = Math.max(maxRows, rows.length);
     tabs.append(tab);
     panels.append(panel);
@@ -174,7 +189,17 @@ export function renderKeypad(): void {
 
   tabs.addEventListener('click', handleTabClick);
   tabs.addEventListener('keydown', handleTabKey);
+  panels.addEventListener('mousedown', preserveExpressionFocus);
+  fixed.addEventListener('mousedown', preserveExpressionFocus);
   panels.style.setProperty('--panel-rows', String(maxRows));
   selectTab(0);
-  renderRows(fixed, fixedRows);
+  renderRows(fixed, fixedRows, onKey);
+}
+
+/**
+ * Keep a pointer press on a key from dropping the current math selection.
+ * @param event Pointer-generated mouse press in a keypad.
+ */
+function preserveExpressionFocus(event: MouseEvent): void {
+  if (event.target instanceof HTMLButtonElement) event.preventDefault();
 }
