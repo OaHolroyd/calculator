@@ -27,6 +27,7 @@ let pendingStore: number | undefined;
 let offer: { latex: string; unknowns: readonly string[] } | undefined;
 let calculation: PendingCalculation | undefined;
 let evaluationRequest = 0;
+let submittedExpression: string | undefined;
 
 renderKeypad(handleKey);
 const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
@@ -34,6 +35,8 @@ const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FA
 const varTab = document.querySelector<HTMLButtonElement>('#tab-var')!;
 storeButton.setAttribute('aria-pressed', 'false');
 updateAnswerKeys();
+expression.addEventListener('keydown', prepareKeyboardEntry, { capture: true });
+expression.addEventListener('beforeinput', handleBeforeExpressionInput, { capture: true });
 expression.addEventListener('input', handleExpressionInput);
 angleButton.addEventListener('click', toggleAngleUnit);
 document.querySelector<HTMLButtonElement>('#choose-calc')!.addEventListener('click', startCalculation);
@@ -65,6 +68,7 @@ function handleKey(key: EnabledKeyLabel): void {
   }
 
   if (key === '=') {
+    expression.focus();
     void submitExpression();
   } else if (key === 'STO') {
     if (!storeButton.disabled) {
@@ -80,6 +84,7 @@ function handleKey(key: EnabledKeyLabel): void {
   } else if (key === 'AC' && calculation) {
     restoreCalculation();
   } else {
+    if (key !== 'AC' && key !== 'DEL') startNewExpression();
     editExpression(expression, key);
     if (key === 'AC') clearResult();
   }
@@ -93,15 +98,46 @@ function finishStore(): void {
 }
 
 /**
- * Treat Enter as equals and clear the result when the expression changes.
- * @param event Input event from the MathLive editor.
+ * Clear the submitted expression before MathLive processes a printable keystroke.
+ * @param event Physical keyboard event from the expression editor.
  */
-function handleExpressionInput(event: Event): void {
-  if (event instanceof InputEvent &&
-      (event.inputType === 'insertLineBreak' || event.data === 'insertLineBreak')) {
-    handleKey('=');
-    return;
+function prepareKeyboardEntry(event: KeyboardEvent): void {
+  if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.isComposing) {
+    startNewExpression();
   }
+}
+
+/**
+ * Submit Enter immediately and prepare the editor for insertions such as paste.
+ * @param event MathLive's event before changing the expression.
+ */
+function handleBeforeExpressionInput(event: InputEvent): void {
+  if (event.isTrusted) return;
+  const type = event.inputType || event.data;
+  if (type === 'insertLineBreak') {
+    event.preventDefault();
+    handleKey('=');
+  } else if (type?.startsWith('insert')) {
+    startNewExpression();
+  } else if (type?.startsWith('delete')) {
+    submittedExpression = undefined;
+  }
+}
+
+/** Replace an evaluated or pending expression before inserting the next one. */
+function startNewExpression(): void {
+  const submitted = submittedExpression;
+  submittedExpression = undefined;
+  if (submitted === undefined || submitted !== expression.value) return;
+  expression.setValue('', { silenceNotifications: true });
+  handleExpressionInput();
+}
+
+/** Clear the result when the expression changes. */
+function handleExpressionInput(): void {
+  // MathLive can dispatch an input notification after the expression was submitted.
+  if (submittedExpression === expression.value) return;
+  submittedExpression = undefined;
   evaluationRequest++;
   if (pendingStore !== undefined) finishStore();
   hideEvaluationChoices();
@@ -125,6 +161,7 @@ async function submitExpression(): Promise<void> {
   }
   if (!latex) return;
   const request = ++evaluationRequest;
+  submittedExpression = expression.value;
   hideEvaluationChoices();
   answerStatus.textContent = 'Checking expression…';
   try {
@@ -132,6 +169,7 @@ async function submitExpression(): Promise<void> {
     if (request !== evaluationRequest || latex !== expression.getValue('latex-unstyled').trim()) return;
     answerStatus.textContent = '';
     if (unknowns.length > 0) {
+      submittedExpression = undefined;
       clearResult();
       offer = { latex, unknowns };
       choices.hidden = false;
@@ -140,6 +178,7 @@ async function submitExpression(): Promise<void> {
     }
   } catch (error) {
     if (request !== evaluationRequest) return;
+    submittedExpression = undefined;
     answerStatus.textContent = 'Could not check the expression';
     console.warn('Could not check the expression for unresolved variables.', error);
   }
@@ -154,6 +193,7 @@ async function submitExpression(): Promise<void> {
 function showEvaluation(operation: ExpressionOperation, latex: string, variables: VariableValues): void {
   hideEvaluationChoices();
   previousAnswer = evaluateExpression({ operation, latex, angleUnit, previousAnswer, variables });
+  submittedExpression = expression.value;
   showResult(result, previousAnswer);
   updateAnswerKeys();
 }

@@ -111,7 +111,36 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   for (const field of [expression, result]) {
     // MathLive gives named operators such as sin and log their own font.
     const style = document.createElement('style');
-    style.textContent = '.ML__op-group .ML__cmr { font-family: var(--calculator-font); }';
+    style.textContent = `
+      .ML__op-group .ML__cmr { font-family: var(--calculator-font); }
+
+      :host([data-placeholder-selected]) .ML__selection { visibility: hidden; }
+
+      :host .calculator-placeholder[data-atom-id] {
+        position: relative;
+        color: transparent;
+      }
+
+      .calculator-placeholder::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0.7em;
+        height: 0.7em;
+        box-sizing: border-box;
+        border: max(1px, 0.055em) solid var(--placeholder-color);
+        border-radius: 0.08em;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+
+      :host([data-placeholder-selected]:focus) .calculator-placeholder.ML__selected::after {
+        border: 0;
+        border-radius: 0;
+        background: var(--selection-color);
+      }
+    `;
     field.shadowRoot?.append(style);
   }
   expression.smartFence = false;
@@ -120,7 +149,31 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   expression.onInsertStyle = mathFont;
   expression.onScrollIntoView = preservePageScroll;
   configureTemplateEditing(expression);
+  expression.addEventListener('selection-change', updatePlaceholderSelection);
+  expression.addEventListener('input', updatePlaceholderSelection);
+  const content = expression.shadowRoot?.querySelector('[part="content"]');
+  if (content) {
+    new MutationObserver(markPlaceholderGlyphs).observe(content, { childList: true });
+    markPlaceholderGlyphs();
+  }
   return { expression, result };
+
+  /** Mark the placeholder glyphs in each MathLive render so CSS can size their squares. */
+  function markPlaceholderGlyphs(): void {
+    for (const atom of content?.querySelectorAll('[data-atom-id]') ?? []) {
+      if (!atom.childElementCount && atom.textContent === expression.placeholderSymbol) {
+        atom.classList.add('calculator-placeholder');
+      }
+    }
+  }
+
+  /** Show a solid square when the entire selection is a single placeholder. */
+  function updatePlaceholderSelection(): void {
+    const { ranges } = expression.selection;
+    const [range] = ranges;
+    expression.toggleAttribute('data-placeholder-selected', ranges.length === 1 &&
+      range[1] - range[0] === 1 && expression.getValue(range, 'latex-unstyled') === '\\placeholder{}');
+  }
 }
 
 /**
