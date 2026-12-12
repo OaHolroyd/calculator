@@ -8,7 +8,7 @@ const variableKeys = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export type VariableKey = typeof variableKeys[number];
 
 const fixedRows = [
-  [...answerFormatKeys, 'FACT', 'STO', 'AC', 'DEL'],
+  [...answerFormatKeys, 'FACT', 'STO', 'DEL', 'AC'],
   ['7', '8', '9', '(', ')'],
   ['4', '5', '6', '×', '÷'],
   ['1', '2', '3', '+', '−'],

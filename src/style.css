@@ -255,7 +255,8 @@ button:focus-visible {
 .fixed-keypad .key {
   color: #000;
   background: #d4d6db;
-  font-size: clamp(1rem, 4vw, 1.4rem);
+  font-size: clamp(1.25rem, 5vw, 1.625rem);
+  font-weight: 800;
 }
 
 .fixed-keypad .key-row:first-child {
@@ -264,14 +265,6 @@ button:focus-visible {
 
 .fixed-keypad .key-row:first-child > .key:nth-child(-n+5) {
   font-size: clamp(0.625rem, 3vw, 0.875rem);
-  font-weight: 650;
-}
-
-.fixed-keypad [data-key="AC"],
-.fixed-keypad [data-key="DEL"],
-.fixed-keypad [data-key="ANS"],
-.fixed-keypad .key:disabled {
-  font-size: 0.95rem;
   font-weight: 650;
 }
 
@@ -293,10 +286,6 @@ button:focus-visible {
   font-size: 0.75rem;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.fixed-keypad [data-key="="] {
-  font-weight: 750;
 }
 
 @media (hover: hover) {
