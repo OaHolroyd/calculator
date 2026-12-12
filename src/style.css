@@ -86,6 +86,7 @@ button:focus-visible {
   color: inherit;
   background: transparent;
   --caret-color: #ffa14a;
+  --contains-highlight-background-color: #352a22;
   --selection-background-color: #67401e;
   --selection-color: #fff;
 }
@@ -119,12 +120,12 @@ button:focus-visible {
 
 .scientific-tabs button {
   flex: 1;
-  min-height: 2.75rem;
+  min-height: 1.75rem;
   border: 1px solid #383a40;
   border-radius: 0.65rem;
   color: #ced0d5;
   background: #1c1e22;
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 

@@ -10,7 +10,7 @@ const scientificRows = {
   Math: [
     ['x²', 'x³', 'x⁻¹', '10ˣ', 'eˣ', '×10ⁿ'],
     ['√', '∛', 'ⁿ√', 'log', 'ln', 'logₐ'],
-    ['|x|', 'x!'],
+    ['|x|', 'x!', '∫', 'd/dx', 'x'],
   ],
   Trig: [
     ['sin', 'cos', 'tan', 'sin⁻¹', 'cos⁻¹', 'tan⁻¹'],
@@ -53,6 +53,9 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
   'logₐ': 'Logarithm with custom base',
   '|x|': 'Absolute value',
   'x!': 'Factorial',
+  '∫': 'Definite integral',
+  'd/dx': 'Derivative at a point',
+  x: 'Variable x',
   'sin⁻¹': 'Inverse sine',
   'cos⁻¹': 'Inverse cosine',
   'tan⁻¹': 'Inverse tangent',
