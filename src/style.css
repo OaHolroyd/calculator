@@ -273,7 +273,7 @@ button:focus-visible {
 
 .fixed-keypad .key {
   color: #000;
-  background: #d4d6db;
+  background: var(--fixed-key-background, #d4d6db);
   font-size: clamp(1.25rem, 5vw, 1.625rem);
   font-weight: 800;
 }
@@ -283,6 +283,8 @@ button:focus-visible {
 }
 
 .fixed-keypad .key-row:first-child > .key:nth-child(-n+5) {
+  --fixed-key-background: #c2c4ca;
+  --fixed-disabled-key-background: #aeb1b9;
   font-size: clamp(0.625rem, 3vw, 0.875rem);
   font-weight: 650;
 }
@@ -299,7 +301,7 @@ button:focus-visible {
 }
 
 .fixed-keypad .key:disabled {
-  background: #b7bac2;
+  background: var(--fixed-disabled-key-background, #b7bac2);
   cursor: default;
 }
 
