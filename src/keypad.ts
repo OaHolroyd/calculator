@@ -1,5 +1,7 @@
+const answerFormatKeys = ['ENG', '<-', 'frac/decimal'] as const;
+
 const fixedRows = [
-  ['x/y', '^', 'i', 'AC', '⌫'],
+  [...answerFormatKeys, 'AC', 'DEL'],
   ['7', '8', '9', '(', ')'],
   ['4', '5', '6', '×', '÷'],
   ['1', '2', '3', '+', '−'],
@@ -11,6 +13,7 @@ const scientificRows = {
     ['x²', 'x³', 'x⁻¹', '10ˣ', 'eˣ', '×10ⁿ'],
     ['√', '∛', 'ⁿ√', 'log', 'ln', 'logₐ'],
     ['|x|', 'x!', '∫', 'd/dx', 'x'],
+    ['x/y', '^'],
   ],
   Trig: [
     ['sin', 'cos', 'tan', 'sin⁻¹', 'cos⁻¹', 'tan⁻¹'],
@@ -18,21 +21,29 @@ const scientificRows = {
     ['°'],
   ],
   More: [
-    ['π', 'e', '∠', 'Re', 'Im', 'arg'],
-    ['conj', 'nPr', 'nCr', '%'],
+    ['π', 'e', 'i', '∠', 'Re', 'Im'],
+    ['arg', 'conj', 'nPr', 'nCr', '%'],
   ],
 } as const;
 
 /** Visible label that identifies a key in the calculator layout. */
-export type KeyLabel = typeof fixedRows[number][number] |
+type KeyLabel = typeof fixedRows[number][number] |
   typeof scientificRows[keyof typeof scientificRows][number][number];
+
+/** Visible key label with an implemented calculator action. */
+export type EnabledKeyLabel = Exclude<KeyLabel, typeof answerFormatKeys[number]>;
+
+const disabledKeys = new Set<KeyLabel>(answerFormatKeys);
 
 const keyNames: Partial<Record<KeyLabel, string>> = {
   'x/y': 'Fraction',
   '^': 'Power',
   i: 'Imaginary unit',
+  ENG: 'Engineering notation',
+  '<-': 'Shift answer display left',
+  'frac/decimal': 'Toggle fraction or decimal answer',
   AC: 'All clear',
-  '⌫': 'Delete backward',
+  DEL: 'Delete backward',
   '(': 'Open parenthesis',
   ')': 'Close parenthesis',
   '×': 'Multiply',
@@ -73,12 +84,21 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
 };
 
 /**
- * Build a native calculator key with a visible label and an accessible name.
+ * Check whether a keypad label has an action in the current calculator.
+ * @param label Label to check.
+ * @return Whether the key can dispatch an action.
+ */
+function isEnabledKey(label: KeyLabel): label is EnabledKeyLabel {
+  return !disabledKeys.has(label);
+}
+
+/**
+ * Build a labeled calculator key and disable it when its action is pending.
  * @param label Key to render.
  * @param onKey Callback to run when the key is pressed.
  * @return Button ready to add to a keypad.
  */
-function createKey(label: KeyLabel, onKey: (key: KeyLabel) => void): HTMLButtonElement {
+function createKey(label: KeyLabel, onKey: (key: EnabledKeyLabel) => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'key';
@@ -86,13 +106,17 @@ function createKey(label: KeyLabel, onKey: (key: KeyLabel) => void): HTMLButtonE
   button.textContent = label;
   const name = keyNames[label];
   if (name) button.setAttribute('aria-label', name);
-  button.addEventListener('click', handleKeyClick);
-  return button;
-
-  /** Dispatch this calculator key. */
-  function handleKeyClick(): void {
-    onKey(label);
+  if (isEnabledKey(label)) {
+    const enabledLabel = label;
+    /** Dispatch this calculator key. */
+    function handleKeyClick(): void {
+      onKey(enabledLabel);
+    }
+    button.addEventListener('click', handleKeyClick);
+  } else {
+    button.disabled = true;
   }
+  return button;
 }
 
 /**
@@ -104,7 +128,7 @@ function createKey(label: KeyLabel, onKey: (key: KeyLabel) => void): HTMLButtonE
 function renderRows(
   container: HTMLElement,
   rows: readonly (readonly KeyLabel[])[],
-  onKey: (key: KeyLabel) => void,
+  onKey: (key: EnabledKeyLabel) => void,
 ): void {
   for (const row of rows) {
     const rowElement = document.createElement('div');
@@ -118,8 +142,9 @@ function renderRows(
  * Render the fixed keypad and switchable scientific panels.
  * @param onKey Callback to run when a calculator key is pressed.
  */
-export function renderKeypad(onKey: (key: KeyLabel) => void): void {
+export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
   const tabs = document.getElementById('scientific-tabs')!;
+  const keypads = document.getElementById('keypads')!;
   const panels = document.getElementById('scientific-panels')!;
   const fixed = document.getElementById('fixed-keypad')!;
   const tabButtons: HTMLButtonElement[] = [];
@@ -194,7 +219,8 @@ export function renderKeypad(onKey: (key: KeyLabel) => void): void {
   tabs.addEventListener('keydown', handleTabKey);
   panels.addEventListener('mousedown', preserveExpressionFocus);
   fixed.addEventListener('mousedown', preserveExpressionFocus);
-  panels.style.setProperty('--panel-rows', String(maxRows));
+  keypads.style.setProperty('--panel-rows', String(maxRows));
+  keypads.style.setProperty('--fixed-rows', String(fixedRows.length));
   selectTab(0);
   renderRows(fixed, fixedRows, onKey);
 }

@@ -1,10 +1,10 @@
 import { MathfieldElement } from 'mathlive';
 import 'mathlive/fonts.css';
-import type { KeyLabel } from './keypad';
+import type { EnabledKeyLabel } from './keypad';
 
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
-const keyLatex: Record<Exclude<KeyLabel, 'AC' | '⌫' | '='>, string> = {
+const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
   '0': '0',
   '1': '1',
   '2': '2',
@@ -106,11 +106,11 @@ function preservePageScroll(): void {
  * @param expression Mathfield to edit.
  * @param key Label of the calculator key that was pressed.
  */
-export function editExpression(expression: MathfieldElement, key: Exclude<KeyLabel, '='>): void {
+export function editExpression(expression: MathfieldElement, key: Exclude<EnabledKeyLabel, '='>): void {
   expression.focus();
   if (key === 'AC') {
     expression.executeCommand('deleteAll');
-  } else if (key === '⌫') {
+  } else if (key === 'DEL') {
     expression.executeCommand('deleteBackward');
   } else {
     let latex = keyLatex[key];

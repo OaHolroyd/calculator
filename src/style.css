@@ -14,16 +14,18 @@ body {
 }
 
 .calculator {
+  --section-gap: 0.625rem;
   --key-gap: 0.375rem;
-  --key-size: clamp(2.75rem, 7dvh, 3.5rem);
   display: flex;
   flex-direction: column;
-  gap: 0.625rem;
+  gap: var(--section-gap);
   width: min(100%, 30rem);
-  min-height: min(100dvh, 52rem);
+  height: 100dvh;
   margin-inline: auto;
-  padding: calc(0.625rem + env(safe-area-inset-top)) max(0.625rem, env(safe-area-inset-right))
-    calc(0.625rem + env(safe-area-inset-bottom)) max(0.625rem, env(safe-area-inset-left));
+  padding: calc(0.625rem + env(safe-area-inset-top))
+    max(0.625rem, env(safe-area-inset-right))
+    0
+    max(0.625rem, env(safe-area-inset-left));
 }
 
 button {
@@ -46,7 +48,7 @@ button:focus-visible {
 
 .angle-unit {
   min-width: 3rem;
-  min-height: 2.75rem;
+  min-height: 1.25rem;
   padding: 0 0.5rem;
   border: 0;
   border-radius: 0.5rem;
@@ -60,7 +62,7 @@ button:focus-visible {
 .display {
   display: grid;
   grid-template-rows: minmax(2.875rem, 1fr) minmax(2.375rem, auto);
-  flex: 1;
+  flex: 1 0 auto;
   min-width: 0;
   padding: 0.625rem;
   border: 1px solid #34363b;
@@ -135,9 +137,28 @@ button:focus-visible {
   background: #3e2c20;
 }
 
+.keypads {
+  --key-min-size: 2.75rem;
+  --key-max-size: 3.5rem;
+  --key-rows: calc(var(--panel-rows, 1) + var(--fixed-rows, 1));
+  --keypad-gaps: calc((var(--key-rows) - 2) * var(--key-gap) + var(--section-gap));
+  --bottom-padding: calc(0.625rem + env(safe-area-inset-bottom));
+  --key-size: calc((100cqh - var(--keypad-gaps)) / var(--key-rows));
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+  container-type: size;
+  /* Reserve the maximum keypad height and shrink to fit shorter screens. */
+  flex: 0 1 calc(var(--key-rows) * var(--key-max-size) + var(--keypad-gaps) + var(--bottom-padding));
+  min-height: calc(var(--key-rows) * var(--key-min-size) + var(--keypad-gaps) + var(--bottom-padding));
+  padding-bottom: var(--bottom-padding);
+}
+
 .scientific-panels {
   --key-columns: 6;
-  min-height: calc(var(--panel-rows, 1) * (var(--key-size) + var(--key-gap)) - var(--key-gap));
+  min-height: calc(
+    var(--panel-rows, 1) * (var(--key-size) + var(--key-gap)) - var(--key-gap)
+  );
 }
 
 .fixed-keypad {
@@ -171,31 +192,47 @@ button:focus-visible {
 }
 
 .fixed-keypad .key {
-  background: #35373e;
+  color: #000;
+  background: #d4d6db;
   font-size: clamp(1rem, 4vw, 1.4rem);
 }
 
 .fixed-keypad [data-key="AC"],
-.fixed-keypad [data-key="⌫"],
-.fixed-keypad [data-key="ANS"] {
+.fixed-keypad [data-key="DEL"],
+.fixed-keypad [data-key="ANS"],
+.fixed-keypad .key:disabled {
   font-size: 0.95rem;
   font-weight: 650;
 }
 
-.fixed-keypad [data-key="="] {
-  color: #1d1208;
+.fixed-keypad [data-key="AC"],
+.fixed-keypad [data-key="DEL"] {
   background: #ffa14a;
+}
+
+.fixed-keypad .key:disabled {
+  background: #b7bac2;
+  cursor: default;
+}
+
+.fixed-keypad .key[data-key="frac/decimal"] {
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fixed-keypad [data-key="="] {
   font-weight: 750;
 }
 
 @media (hover: hover) {
-  .key:hover,
+  .key:enabled:hover,
   .angle-unit:hover {
     border-color: #9c6c43;
     filter: brightness(1.18);
   }
 }
 
-.key:active {
+.key:enabled:active {
   filter: brightness(1.32);
 }

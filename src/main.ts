@@ -1,5 +1,5 @@
 import { evaluateExpression, type AngleUnit } from './evaluator';
-import { renderKeypad, type KeyLabel } from './keypad';
+import { renderKeypad, type EnabledKeyLabel } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
 import './style.css';
 
@@ -16,7 +16,7 @@ angleButton.addEventListener('click', toggleAngleUnit);
  * Evaluate on equals and send the other keypad actions to the editor.
  * @param key Label of the key that was pressed.
  */
-function handleKey(key: KeyLabel): void {
+function handleKey(key: EnabledKeyLabel): void {
   if (key === '=') {
     submitExpression();
     return;
