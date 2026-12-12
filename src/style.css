@@ -189,18 +189,18 @@ button:focus-visible {
   min-width: 0;
   min-height: 1.75rem;
   padding-inline: 0.075rem;
-  border: 1px solid #383a40;
+  border: 1px solid #2d2e32;
   border-radius: 0.65rem;
-  color: #ced0d5;
+  color: #929292;
   background: #1c1e22;
   font-size: clamp(0.625rem, 3.125vw, 0.75rem);
   font-weight: 600;
 }
 
 .scientific-tabs [aria-selected="true"] {
-  border-color: var(--highlight-border);
-  color: #f5f5f5;
-  background: var(--highlight-background);
+  border-color: #646464;
+  color: #dedede;
+  background: #303030;
 }
 
 .keypads {
@@ -225,6 +225,7 @@ button:focus-visible {
 .scientific-panels {
   --key-columns: 6;
   --panel-key-size: calc(var(--key-size) * var(--panel-key-height-ratio));
+  touch-action: pan-y pinch-zoom;
   min-height: calc(
     var(--panel-rows, 1) * (var(--panel-key-size) + var(--key-gap)) - var(--key-gap)
   );

@@ -32,9 +32,8 @@ let submittedExpression: string | undefined;
 renderKeypad(handleKey);
 const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
 const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FACT"]')!;
-const varTab = document.querySelector<HTMLButtonElement>('#tab-var')!;
+const advancedTab = document.querySelector<HTMLButtonElement>('#tab-advanced')!;
 storeButton.setAttribute('aria-pressed', 'false');
-updateAnswerKeys();
 expression.addEventListener('keydown', prepareKeyboardEntry, { capture: true });
 expression.addEventListener('beforeinput', handleBeforeExpressionInput, { capture: true });
 expression.addEventListener('input', handleExpressionInput);
@@ -75,7 +74,7 @@ function handleKey(key: EnabledKeyLabel): void {
       pendingStore = previousAnswer;
       storeButton.setAttribute('aria-pressed', 'true');
       answerStatus.textContent = 'Choose A–F to store';
-      varTab.click();
+      advancedTab.click();
     }
   } else if (key === 'FACT') {
     if (!factorizeButton.disabled) {
@@ -163,7 +162,8 @@ async function submitExpression(): Promise<void> {
   const request = ++evaluationRequest;
   submittedExpression = expression.value;
   hideEvaluationChoices();
-  answerStatus.textContent = 'Checking expression…';
+  answerStatus.textContent = '';
+  const checkingTimer = window.setTimeout(showCheckingStatus, 300);
   try {
     const unknowns = await unresolvedVariables(latex, storedVariables);
     if (request !== evaluationRequest || latex !== expression.getValue('latex-unstyled').trim()) return;
@@ -181,6 +181,13 @@ async function submitExpression(): Promise<void> {
     submittedExpression = undefined;
     answerStatus.textContent = 'Could not check the expression';
     console.warn('Could not check the expression for unresolved variables.', error);
+  } finally {
+    window.clearTimeout(checkingTimer);
+  }
+
+  /** Show progress only if the current expression check takes long enough. */
+  function showCheckingStatus(): void {
+    if (request === evaluationRequest) answerStatus.textContent = 'Checking expression…';
   }
 }
 
@@ -195,7 +202,7 @@ function showEvaluation(operation: ExpressionOperation, latex: string, variables
   previousAnswer = evaluateExpression({ operation, latex, angleUnit, previousAnswer, variables });
   submittedExpression = expression.value;
   showResult(result, previousAnswer);
-  updateAnswerKeys();
+  updateAnswerKeys(previousAnswer);
 }
 
 /** Clear the displayed result while retaining the previous answer. */
@@ -204,10 +211,13 @@ function clearResult(): void {
   updateAnswerKeys();
 }
 
-/** Enable STO for a displayed answer and FACT for a displayed integer. */
-function updateAnswerKeys(): void {
-  storeButton.disabled = !result.value;
-  factorizeButton.disabled = !result.value || !Number.isInteger(previousAnswer);
+/**
+ * Enable STO for a displayed answer and FACT for a displayed integer.
+ * @param answer Current answer, or undefined when the result is empty.
+ */
+function updateAnswerKeys(answer?: number): void {
+  storeButton.disabled = answer === undefined;
+  factorizeButton.disabled = !Number.isInteger(answer);
 }
 
 /** Dismiss the evaluation choice when the expression changes or a mode is selected. */
