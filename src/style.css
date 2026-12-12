@@ -1,14 +1,328 @@
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  --calculator-font: KaTeX_SansSerif, sans-serif;
+  --highlight-background: #404040;
+  --highlight-border: #8a8a8a;
+  color-scheme: dark;
+  color: #f5f5f5;
+  background: #101113;
+  font-family: var(--calculator-font);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  padding: 1.5rem;
 }
 
-h1 {
+.calculator {
+  --section-gap: 0.625rem;
+  --key-gap: 0.375rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+  width: min(100%, 30rem);
+  height: 100dvh;
+  margin-inline: auto;
+  padding: calc(0.625rem + env(safe-area-inset-top))
+    max(0.625rem, env(safe-area-inset-right))
+    0
+    max(0.625rem, env(safe-area-inset-left));
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 2px solid #d0d0d0;
+  outline-offset: 2px;
+}
+
+.settings {
+  display: flex;
+  align-items: center;
+}
+
+.angle-unit {
+  min-width: 3rem;
+  min-height: 1.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  color: #d4d4d4;
+  background: transparent;
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.display {
+  --expression-min-height: 2.875rem;
+  --result-min-height: 2.375rem;
+  --display-padding: 0.625rem;
+  display: grid;
+  grid-template-rows: minmax(var(--expression-min-height), 1fr) minmax(var(--result-min-height), auto);
+  flex: 1 0 calc(var(--expression-min-height) + var(--result-min-height) + 2 * var(--display-padding));
+  min-height: 0;
+  min-width: 0;
+  padding: var(--display-padding);
+  border-radius: 0.875rem;
+  background: #191b1f;
+}
+
+.expression,
+.result {
+  min-width: 0;
+  font-size: clamp(1.4rem, 6vw, 2rem);
+}
+
+.display math-field {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: inherit;
+  background: transparent;
+  /* MathLive checks the host's selectability before enabling formula gestures. */
+  -webkit-user-select: text;
+  user-select: text;
+  --caret-color: #e0e0e0;
+  --contains-highlight-background-color: #303030;
+  --placeholder-color: #b8b8b8;
+  --selection-background-color: #575757;
+  --selection-color: #fff;
+  --text-font-family: var(--calculator-font);
+}
+
+.display math-field::part(container),
+.display math-field::part(keyboard-sink) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.display math-field::part(container) {
+  padding: 0;
+}
+
+.display .expression {
+  overflow: hidden auto;
+  overscroll-behavior: none;
+}
+
+.display .expression::part(container) {
+  touch-action: manipulation;
+}
+
+/* Keep horizontal scrolling in MathLive's content and vertical scrolling on the field. */
+.display .expression::part(content) {
+  overflow: auto hidden;
+  overscroll-behavior-x: none;
+  pointer-events: auto;
+}
+
+.display math-field::part(menu-toggle),
+.display math-field::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
+.result-row {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.result {
+  flex: 1;
+}
+
+.result math-field::part(content) {
+  justify-content: flex-end;
+}
+
+.answer-status {
+  max-width: 60%;
   margin: 0;
-  font-size: 1.5rem;
+  color: #d4d4d4;
+  font-size: 0.75rem;
+}
+
+.answer-status:empty {
+  display: none;
+}
+
+.evaluation-choices {
+  display: flex;
+  gap: var(--key-gap);
+}
+
+.evaluation-choices[hidden] {
+  display: none;
+}
+
+.evaluation-choices button {
+  min-height: 2rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--highlight-border);
+  border-radius: 0.5rem;
+  background: var(--highlight-background);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.scientific-tabs {
+  display: flex;
+  gap: var(--key-gap);
+}
+
+.scientific-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 1.75rem;
+  padding-inline: 0.075rem;
+  border: 1px solid #2d2e32;
+  border-radius: 0.65rem;
+  color: #929292;
+  background: #1c1e22;
+  font-size: clamp(0.625rem, 3.125vw, 0.75rem);
+  font-weight: 600;
+}
+
+.scientific-tabs [aria-selected="true"] {
+  border-color: #646464;
+  color: #dedede;
+  background: #303030;
+}
+
+.keypads {
+  --key-min-size: 2.75rem;
+  --key-max-size: 3.5rem;
+  --panel-key-height-ratio: 0.75;
+  --key-rows: calc(var(--panel-rows, 1) + var(--fixed-rows, 1));
+  --keypad-height-in-rows: calc(var(--fixed-rows, 1) + var(--panel-rows, 1) * var(--panel-key-height-ratio));
+  --keypad-gaps: calc((var(--key-rows) - 2) * var(--key-gap) + var(--section-gap));
+  --bottom-padding: calc(0.625rem + env(safe-area-inset-bottom));
+  --key-size: calc((100cqh - var(--keypad-gaps)) / var(--keypad-height-in-rows));
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+  container-type: size;
+  /* Reserve the maximum keypad height and shrink to fit shorter screens. */
+  flex: 0 1 calc(var(--keypad-height-in-rows) * var(--key-max-size) + var(--keypad-gaps) + var(--bottom-padding));
+  min-height: calc(var(--keypad-height-in-rows) * var(--key-min-size) + var(--keypad-gaps) + var(--bottom-padding));
+  padding-bottom: var(--bottom-padding);
+}
+
+.scientific-panels {
+  --key-columns: 6;
+  --panel-key-size: calc(var(--key-size) * var(--panel-key-height-ratio));
+  touch-action: pan-y pinch-zoom;
+  min-height: calc(
+    var(--panel-rows, 1) * (var(--panel-key-size) + var(--key-gap)) - var(--key-gap)
+  );
+}
+
+.fixed-keypad {
+  --key-columns: 5;
+}
+
+.keypad {
+  display: grid;
+  gap: var(--key-gap);
+}
+
+.keypad[hidden] {
+  display: none;
+}
+
+.key-row {
+  display: grid;
+  grid-template-columns: repeat(var(--key-columns), minmax(0, 1fr));
+  gap: var(--key-gap);
+}
+
+.key {
+  min-width: 0;
+  min-height: var(--panel-key-size, var(--key-size));
+  padding: 0 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  background: #2c2e34;
+  font-size: clamp(0.75rem, 3.55vw, 1rem);
+  white-space: nowrap;
+}
+
+.key-math {
+  display: inline-block;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.key-math .ML__op-group .ML__cmr {
+  font-family: var(--calculator-font);
+}
+
+.fixed-keypad .key {
+  color: #000;
+  background: var(--fixed-key-background, #d4d6db);
+  font-size: clamp(1.25rem, 5vw, 1.625rem);
+  font-weight: 800;
+}
+
+.fixed-keypad .key-row:first-child {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, calc((100% - 4 * var(--key-gap)) / 5));
+}
+
+.fixed-keypad .key-row:first-child > .key:nth-child(-n+5) {
+  --fixed-key-background: #c2c4ca;
+  --fixed-disabled-key-background: #aeb1b9;
+  font-size: clamp(0.625rem, 3vw, 0.875rem);
+  font-weight: 650;
+}
+
+.fixed-keypad [data-key="STO"][aria-pressed="true"] {
+  border-color: var(--highlight-border);
+  color: #f5f5f5;
+  background: var(--highlight-background);
+}
+
+.fixed-keypad [data-key="AC"],
+.fixed-keypad [data-key="DEL"] {
+  background: #ffa14a;
+}
+
+.fixed-keypad .key:disabled {
+  background: var(--fixed-disabled-key-background, #b7bac2);
+  cursor: default;
+}
+
+.fixed-keypad [data-key="<-"] .key-math {
+  -webkit-text-stroke: 0.05em;
+}
+
+.fixed-keypad .key[data-key="frac/decimal"] {
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .key:enabled:hover,
+  .angle-unit:hover {
+    border-color: var(--highlight-border);
+    filter: brightness(1.18);
+  }
+}
+
+.key:enabled:active {
+  filter: brightness(1.32);
 }
