@@ -108,6 +108,12 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
 
   const expression = document.querySelector<MathfieldElement>('#expression')!;
   const result = document.querySelector<MathfieldElement>('#result')!;
+  for (const field of [expression, result]) {
+    // MathLive gives named operators such as sin and log their own font.
+    const style = document.createElement('style');
+    style.textContent = '.ML__op-group .ML__cmr { font-family: var(--calculator-font); }';
+    field.shadowRoot?.append(style);
+  }
   expression.smartFence = false;
   expression.letterShapeStyle = 'upright';
   expression.menuItems = [];
