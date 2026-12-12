@@ -81,6 +81,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   expression.letterShapeStyle = 'upright';
   expression.menuItems = [];
   expression.onInsertStyle = mathFont;
+  expression.onScrollIntoView = preservePageScroll;
   return { expression, result };
 }
 
@@ -92,13 +93,17 @@ function mathFont(): typeof sansSerif {
   return sansSerif;
 }
 
+/** Leave page scrolling to the user so the keypad stays in view during entry. */
+function preservePageScroll(): void {
+  // MathLive still scrolls horizontally within the field to show the caret.
+}
+
 /**
  * Edit the active math selection using a key's LaTeX or a MathLive command.
  * @param expression Mathfield to edit.
  * @param key Label of the calculator key that was pressed.
  */
-export function editExpression(expression: MathfieldElement, key: KeyLabel): void {
-  if (key === '=') return;
+export function editExpression(expression: MathfieldElement, key: Exclude<KeyLabel, '='>): void {
   expression.focus();
   if (key === 'AC') {
     expression.executeCommand('deleteAll');
@@ -111,4 +116,13 @@ export function editExpression(expression: MathfieldElement, key: KeyLabel): voi
     }
     expression.insert(latex, { format: 'latex', style: sansSerif, selectionMode: 'placeholder' });
   }
+}
+
+/**
+ * Show a numeric result in the read-only mathfield, or empty it if omitted.
+ * @param result Mathfield that displays the result.
+ * @param value Evaluation result to display.
+ */
+export function showResult(result: MathfieldElement, value?: number): void {
+  result.setValue(value === undefined ? '' : `\\mathsf{${value}}`, { silenceNotifications: true });
 }
