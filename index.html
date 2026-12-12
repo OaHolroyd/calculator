@@ -19,8 +19,15 @@
       <div class="display">
         <math-field id="expression" class="expression" aria-label="Expression"
           math-virtual-keyboard-policy="manual"></math-field>
-        <div class="result" role="status" aria-label="Result">
-          <math-field id="result" read-only></math-field>
+        <div class="result-row">
+          <p id="answer-status" class="answer-status" role="status"></p>
+          <div id="evaluation-choices" class="evaluation-choices" role="group" aria-label="Unresolved variables" hidden>
+            <button type="button" id="choose-calc">CALC</button>
+            <button type="button" id="choose-eval">EVAL</button>
+          </div>
+          <div class="result" role="status" aria-label="Result">
+            <math-field id="result" read-only></math-field>
+          </div>
         </div>
       </div>
       <div id="scientific-tabs" class="scientific-tabs" role="tablist" aria-label="Scientific functions"></div>

@@ -1,6 +1,6 @@
 # Calculator
 
-A smartphone-first scientific calculator PWA with offline MathLive expression entry. The current evaluator returns `42` for any nonempty expression.
+A smartphone-first scientific calculator PWA with offline MathLive expression entry. The current evaluator returns the placeholder result `42` for every calculation action.
 
 ## Development
 

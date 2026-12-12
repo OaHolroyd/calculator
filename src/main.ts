@@ -1,16 +1,43 @@
-import { evaluateExpression, type AngleUnit } from './evaluator';
-import { renderKeypad, type EnabledKeyLabel } from './keypad';
+import {
+  evaluateExpression, parseVariableValue, unresolvedVariables,
+  type AngleUnit, type ExpressionOperation, type VariableValues,
+} from './evaluator';
+import { isVariableKey, renderKeypad, type EnabledKeyLabel, type VariableKey } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
 import './style.css';
 
+/** Expression saved while CALC collects values from the keypad. */
+type PendingCalculation = {
+  original: string;
+  position: number;
+  latex: string;
+  unknowns: readonly string[];
+  values: Record<string, number>;
+  index: number;
+};
+
 const { expression, result } = configureMathDisplay();
 const angleButton = document.querySelector<HTMLButtonElement>('#angle-unit')!;
+const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
+const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
+const storedVariables: Partial<Record<VariableKey, number>> = {};
 let angleUnit: AngleUnit = 'rad';
 let previousAnswer = 0;
+let pendingStore: number | undefined;
+let offer: { latex: string; unknowns: readonly string[] } | undefined;
+let calculation: PendingCalculation | undefined;
+let evaluationRequest = 0;
 
 renderKeypad(handleKey);
+const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
+const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FACT"]')!;
+const varTab = document.querySelector<HTMLButtonElement>('#tab-var')!;
+storeButton.setAttribute('aria-pressed', 'false');
+updateAnswerKeys();
 expression.addEventListener('input', handleExpressionInput);
 angleButton.addEventListener('click', toggleAngleUnit);
+document.querySelector<HTMLButtonElement>('#choose-calc')!.addEventListener('click', startCalculation);
+document.querySelector<HTMLButtonElement>('#choose-eval')!.addEventListener('click', evaluateSymbolically);
 document.addEventListener('selectstart', preventNativeSelection);
 
 /**
@@ -22,16 +49,47 @@ function preventNativeSelection(event: Event): void {
 }
 
 /**
- * Evaluate on equals and send the other keypad actions to the editor.
+ * Dispatch the keypad action for the current calculator mode.
  * @param key Label of the key that was pressed.
  */
 function handleKey(key: EnabledKeyLabel): void {
-  if (key === '=') {
-    submitExpression();
-    return;
+  if (pendingStore !== undefined) {
+    if (isVariableKey(key)) {
+      storedVariables[key] = pendingStore;
+      finishStore();
+      answerStatus.textContent = `Stored in ${key}`;
+      return;
+    }
+    finishStore();
+    if (key === 'STO') return;
   }
-  editExpression(expression, key);
-  if (key === 'AC') clearResult();
+
+  if (key === '=') {
+    void submitExpression();
+  } else if (key === 'STO') {
+    if (!storeButton.disabled) {
+      pendingStore = previousAnswer;
+      storeButton.setAttribute('aria-pressed', 'true');
+      answerStatus.textContent = 'Choose A–F to store';
+      varTab.click();
+    }
+  } else if (key === 'FACT') {
+    if (!factorizeButton.disabled) {
+      showResult(result, evaluateExpression({ operation: 'factorize', answer: previousAnswer }));
+    }
+  } else if (key === 'AC' && calculation) {
+    restoreCalculation();
+  } else {
+    editExpression(expression, key);
+    if (key === 'AC') clearResult();
+  }
+}
+
+/** Exit answer storage and clear its prompt. */
+function finishStore(): void {
+  pendingStore = undefined;
+  storeButton.setAttribute('aria-pressed', 'false');
+  answerStatus.textContent = '';
 }
 
 /**
@@ -41,23 +99,140 @@ function handleKey(key: EnabledKeyLabel): void {
 function handleExpressionInput(event: Event): void {
   if (event instanceof InputEvent &&
       (event.inputType === 'insertLineBreak' || event.data === 'insertLineBreak')) {
-    submitExpression();
+    handleKey('=');
+    return;
+  }
+  evaluationRequest++;
+  if (pendingStore !== undefined) finishStore();
+  hideEvaluationChoices();
+  clearResult();
+  if (calculation) {
+    promptForVariable();
   } else {
-    clearResult();
+    answerStatus.textContent = '';
   }
 }
 
-/** Evaluate the current expression, show its result, and remember it for Ans. */
-function submitExpression(): void {
+/**
+ * Evaluate known inputs or offer CALC and EVAL for unresolved symbols.
+ * @return Completion of the variable check and its resulting action.
+ */
+async function submitExpression(): Promise<void> {
   const latex = expression.getValue('latex-unstyled').trim();
+  if (calculation) {
+    acceptVariableValue(latex);
+    return;
+  }
   if (!latex) return;
-  previousAnswer = evaluateExpression({ latex, angleUnit, previousAnswer });
+  const request = ++evaluationRequest;
+  hideEvaluationChoices();
+  answerStatus.textContent = 'Checking expression…';
+  try {
+    const unknowns = await unresolvedVariables(latex, storedVariables);
+    if (request !== evaluationRequest || latex !== expression.getValue('latex-unstyled').trim()) return;
+    answerStatus.textContent = '';
+    if (unknowns.length > 0) {
+      clearResult();
+      offer = { latex, unknowns };
+      choices.hidden = false;
+    } else {
+      showEvaluation('evaluate', latex, storedVariables);
+    }
+  } catch (error) {
+    if (request !== evaluationRequest) return;
+    answerStatus.textContent = 'Could not check the expression';
+    console.warn('Could not check the expression for unresolved variables.', error);
+  }
+}
+
+/**
+ * Show an operation's result and remember it for Ans and STO.
+ * @param operation Action to run on the expression.
+ * @param latex Expression to evaluate.
+ * @param variables Values known for the evaluation.
+ */
+function showEvaluation(operation: ExpressionOperation, latex: string, variables: VariableValues): void {
+  hideEvaluationChoices();
+  previousAnswer = evaluateExpression({ operation, latex, angleUnit, previousAnswer, variables });
   showResult(result, previousAnswer);
+  updateAnswerKeys();
 }
 
 /** Clear the displayed result while retaining the previous answer. */
 function clearResult(): void {
   if (result.value) showResult(result);
+  updateAnswerKeys();
+}
+
+/** Enable STO for a displayed answer and FACT for a displayed integer. */
+function updateAnswerKeys(): void {
+  storeButton.disabled = !result.value;
+  factorizeButton.disabled = !result.value || !Number.isInteger(previousAnswer);
+}
+
+/** Dismiss the evaluation choice when the expression changes or a mode is selected. */
+function hideEvaluationChoices(): void {
+  offer = undefined;
+  choices.hidden = true;
+}
+
+/** Run the symbolic EVAL path for the original expression and its stored values. */
+function evaluateSymbolically(): void {
+  if (offer) showEvaluation('eval', offer.latex, storedVariables);
+}
+
+/** Save the original expression and switch the mathfield to the first CALC prompt. */
+function startCalculation(): void {
+  if (!offer) return;
+  calculation = {
+    original: expression.value, position: expression.position,
+    latex: offer.latex, unknowns: offer.unknowns, values: {}, index: 0,
+  };
+  hideEvaluationChoices();
+  expression.setValue('', { silenceNotifications: true });
+  promptForVariable();
+  expression.focus();
+}
+
+/** Show the active CALC variable and explain how to advance. */
+function promptForVariable(): void {
+  if (!calculation) return;
+  const prompt = `Enter ${calculation.unknowns[calculation.index]}, then press =`;
+  if (answerStatus.textContent !== prompt) answerStatus.textContent = prompt;
+}
+
+/**
+ * Record a CALC value, advance to the next symbol, or evaluate the completed assignment.
+ * @param latex Value entered into the temporary MathLive editor.
+ */
+function acceptVariableValue(latex: string): void {
+  const current = calculation;
+  if (!current) return;
+  const name = current.unknowns[current.index];
+  const value = parseVariableValue(latex, { ...storedVariables, ...current.values }, previousAnswer);
+  if (value === undefined) {
+    answerStatus.textContent = `Enter a real number for ${name}`;
+    return;
+  }
+  current.values = { ...current.values, [name]: value };
+  current.index++;
+  if (current.index < current.unknowns.length) {
+    expression.setValue('', { silenceNotifications: true });
+    promptForVariable();
+    return;
+  }
+  restoreCalculation();
+  showEvaluation('calc', current.latex, { ...storedVariables, ...current.values });
+}
+
+/** Restore the expression after CALC finishes or the user cancels with AC. */
+function restoreCalculation(): void {
+  if (!calculation) return;
+  const { original, position } = calculation;
+  calculation = undefined;
+  expression.setValue(original, { silenceNotifications: true });
+  expression.position = position;
+  answerStatus.textContent = '';
 }
 
 /** Switch the angle unit and update the indicator and its accessible name. */

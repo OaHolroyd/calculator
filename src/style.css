@@ -119,12 +119,49 @@ button:focus-visible {
   display: none;
 }
 
+.result-row {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
 .result {
-  align-self: end;
+  flex: 1;
 }
 
 .result math-field::part(content) {
   justify-content: flex-end;
+}
+
+.answer-status {
+  max-width: 60%;
+  margin: 0;
+  color: #ffc287;
+  font-size: 0.75rem;
+}
+
+.answer-status:empty {
+  display: none;
+}
+
+.evaluation-choices {
+  display: flex;
+  gap: var(--key-gap);
+}
+
+.evaluation-choices[hidden] {
+  display: none;
+}
+
+.evaluation-choices button {
+  min-height: 2rem;
+  padding-inline: 0.6rem;
+  border: 1px solid #9c6c43;
+  border-radius: 0.5rem;
+  color: #ffd6ae;
+  background: #3e2c20;
+  font-size: 0.75rem;
+  font-weight: 650;
 }
 
 .scientific-tabs {
@@ -133,13 +170,15 @@ button:focus-visible {
 }
 
 .scientific-tabs button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 1.75rem;
+  padding-inline: 0.075rem;
   border: 1px solid #383a40;
   border-radius: 0.65rem;
   color: #ced0d5;
   background: #1c1e22;
-  font-size: 0.75rem;
+  font-size: clamp(0.625rem, 3.125vw, 0.75rem);
   font-weight: 600;
 }
 
@@ -219,12 +258,25 @@ button:focus-visible {
   font-size: clamp(1rem, 4vw, 1.4rem);
 }
 
+.fixed-keypad .key-row:first-child {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, calc((100% - 4 * var(--key-gap)) / 5));
+}
+
+.fixed-keypad .key-row:first-child > .key:nth-child(-n+5) {
+  font-size: clamp(0.625rem, 3vw, 0.875rem);
+  font-weight: 650;
+}
+
 .fixed-keypad [data-key="AC"],
 .fixed-keypad [data-key="DEL"],
 .fixed-keypad [data-key="ANS"],
 .fixed-keypad .key:disabled {
   font-size: 0.95rem;
   font-weight: 650;
+}
+
+.fixed-keypad [data-key="STO"][aria-pressed="true"] {
+  background: #ffa14a;
 }
 
 .fixed-keypad [data-key="AC"],

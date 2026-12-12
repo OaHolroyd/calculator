@@ -2,9 +2,13 @@ import { convertLatexToMarkup } from 'mathlive';
 import 'mathlive/static.css';
 
 const answerFormatKeys = ['ENG', '<-', 'frac/decimal'] as const;
+const variableKeys = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+
+/** Name of a calculator variable that can hold a stored answer. */
+export type VariableKey = typeof variableKeys[number];
 
 const fixedRows = [
-  [...answerFormatKeys, 'AC', 'DEL'],
+  [...answerFormatKeys, 'FACT', 'STO', 'AC', 'DEL'],
   ['7', '8', '9', '(', ')'],
   ['4', '5', '6', '×', '÷'],
   ['1', '2', '3', '+', '−'],
@@ -15,18 +19,24 @@ const scientificRows = {
   Math: [
     ['x²', 'x³', 'x⁻¹', '10ˣ', 'eˣ', '×10ⁿ'],
     ['√', '∛', 'ⁿ√', 'log', 'ln', 'logₐ'],
-    ['|x|', 'x!', '∫', 'd/dx', 'x'],
-    ['x/y', '^'],
+    ['|x|', 'x!', 'x/y', '^', 'x'],
   ],
   Trig: [
     ['sin', 'cos', 'tan', 'sin⁻¹', 'cos⁻¹', 'tan⁻¹'],
     ['sinh', 'cosh', 'tanh', 'sinh⁻¹', 'cosh⁻¹', 'tanh⁻¹'],
-    ['°'],
+    ['°', 'atan2', 'sinc'],
+  ],
+  Calculus: [['∫', 'd/dx', '∑', '∏', 'lim', 'x']],
+  Number: [
+    ['mod', 'gcd', 'lcm', 'floor', 'ceil', 'round'],
+    ['min', 'max', 'sign', 'rand', 'randInt'],
+    ['nPr', 'nCr'],
   ],
   More: [
     ['π', 'e', 'i', '∠', 'Re', 'Im'],
-    ['arg', 'conj', 'nPr', 'nCr', '%'],
+    ['arg', 'conj', '%', 'Γ', 'erf', 'erfc'],
   ],
+  Var: [variableKeys],
 } as const;
 
 /** Identifier for a key in the calculator layout. */
@@ -36,8 +46,17 @@ type KeyLabel = typeof fixedRows[number][number] |
 /** Key identifier with an implemented calculator action. */
 export type EnabledKeyLabel = Exclude<KeyLabel, typeof answerFormatKeys[number]>;
 
+/**
+ * Determine whether a key names a variable that can store a result.
+ * @param key Enabled calculator key to check.
+ * @return Whether the key names a variable.
+ */
+export function isVariableKey(key: EnabledKeyLabel): key is VariableKey {
+  return variableKeys.some((variable) => variable === key);
+}
+
 const disabledKeys = new Set<KeyLabel>(answerFormatKeys);
-const textKeyLabels = new Set<KeyLabel>(['ENG', 'AC', 'DEL', 'ANS']);
+const textKeyLabels = new Set<KeyLabel>(['ENG', 'FACT', 'STO', 'AC', 'DEL', 'ANS']);
 
 const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
   '<-': '\\leftarrow',
@@ -61,6 +80,9 @@ const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
   '|x|': '\\lvert x\\rvert',
   '∫': '\\int',
   'd/dx': '\\frac{d}{dx}',
+  '∑': '\\sum',
+  '∏': '\\prod',
+  lim: '\\lim',
   sin: '\\sin',
   cos: '\\cos',
   tan: '\\tan',
@@ -74,6 +96,19 @@ const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
   'cosh⁻¹': '\\cosh^{-1}',
   'tanh⁻¹': '\\tanh^{-1}',
   '°': '{}^{\\circ}',
+  atan2: '\\operatorname{atan2}',
+  sinc: '\\operatorname{sinc}',
+  mod: '\\bmod',
+  gcd: '\\gcd',
+  lcm: '\\operatorname{lcm}',
+  floor: '\\lfloor x\\rfloor',
+  ceil: '\\lceil x\\rceil',
+  round: '\\operatorname{round}',
+  min: '\\min',
+  max: '\\max',
+  sign: '\\operatorname{sign}',
+  rand: '\\operatorname{rand}',
+  randInt: '\\operatorname{randInt}',
   'π': '\\pi',
   '∠': '\\angle',
   Re: '\\operatorname{Re}',
@@ -83,6 +118,9 @@ const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
   nPr: '{}_nP_r',
   nCr: '{}_nC_r',
   '%': '\\%',
+  'Γ': '\\Gamma',
+  erf: '\\operatorname{erf}',
+  erfc: '\\operatorname{erfc}',
 };
 
 const keyNames: Partial<Record<KeyLabel, string>> = {
@@ -92,6 +130,8 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
   ENG: 'Engineering notation',
   '<-': 'Shift answer display left',
   'frac/decimal': 'Toggle fraction or decimal answer',
+  FACT: 'Factorize the integer answer',
+  STO: 'Store the answer in a variable',
   AC: 'All clear',
   DEL: 'Delete backward',
   '(': 'Open parenthesis',
@@ -116,6 +156,9 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
   'x!': 'Factorial',
   '∫': 'Definite integral',
   'd/dx': 'Derivative at a point',
+  '∑': 'Summation',
+  '∏': 'Product',
+  lim: 'Limit',
   x: 'Variable x',
   'sin⁻¹': 'Inverse sine',
   'cos⁻¹': 'Inverse cosine',
@@ -124,6 +167,19 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
   'cosh⁻¹': 'Inverse hyperbolic cosine',
   'tanh⁻¹': 'Inverse hyperbolic tangent',
   '°': 'Degrees',
+  atan2: 'Two-argument inverse tangent of y and x',
+  sinc: 'Sinc',
+  mod: 'Modulo',
+  gcd: 'Greatest common divisor',
+  lcm: 'Least common multiple',
+  floor: 'Floor',
+  ceil: 'Ceiling',
+  round: 'Round',
+  min: 'Minimum',
+  max: 'Maximum',
+  sign: 'Sign',
+  rand: 'Random number',
+  randInt: 'Random integer',
   '∠': 'Polar angle',
   Re: 'Real part',
   Im: 'Imaginary part',
@@ -131,6 +187,9 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
   conj: 'Complex conjugate',
   nPr: 'Permutations',
   nCr: 'Combinations',
+  'Γ': 'Gamma',
+  erf: 'Error function',
+  erfc: 'Complementary error function',
 };
 
 /**
@@ -155,7 +214,7 @@ function createKey(label: KeyLabel, onKey: (key: EnabledKeyLabel) => void): HTML
   button.dataset.key = label;
   button.setAttribute('aria-label', keyNames[label] ?? label);
   if (label === 'frac/decimal') {
-    button.append('frac/', document.createElement('wbr'), 'decimal');
+    button.append('frac/', document.createElement('wbr'), 'dec');
   } else if (textKeyLabels.has(label)) {
     button.textContent = label;
   } else {

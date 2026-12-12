@@ -4,7 +4,10 @@ import { configureTemplateEditing, insertTemplate } from './math-templates';
 
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
-const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
+/** Keypad actions handled by the MathLive editor. */
+export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO'>;
+
+const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   '0': '0',
   '1': '1',
   '2': '2',
@@ -15,6 +18,12 @@ const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
   '7': '7',
   '8': '8',
   '9': '9',
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+  E: 'E',
+  F: 'F',
   'x/y': '\\frac{#@}{#?}',
   '^': '#@^{#?}',
   i: 'i',
@@ -43,6 +52,9 @@ const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
   'x!': '#@!',
   '∫': '\\int_{#?}^{#?}{#0}\\,\\mathrm{d}x',
   'd/dx': '\\left.\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left(#0\\right)\\right|_{x=#?}',
+  '∑': '\\sum_{x=#?}^{#?}{#0}',
+  '∏': '\\prod_{x=#?}^{#?}{#0}',
+  lim: '\\lim_{x\\to #?}{#0}',
   x: 'x',
   sin: '\\sin\\left(#0\\right)',
   cos: '\\cos\\left(#0\\right)',
@@ -57,6 +69,19 @@ const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
   'cosh⁻¹': '\\operatorname{arcosh}\\left(#0\\right)',
   'tanh⁻¹': '\\operatorname{artanh}\\left(#0\\right)',
   '°': '#@^{\\circ}',
+  atan2: '\\operatorname{atan2}\\left(#0,#?\\right)',
+  sinc: '\\operatorname{sinc}\\left(#0\\right)',
+  mod: '\\operatorname{mod}\\left(#0,#?\\right)',
+  gcd: '\\gcd\\left(#0,#?\\right)',
+  lcm: '\\operatorname{lcm}\\left(#0,#?\\right)',
+  floor: '\\left\\lfloor #0\\right\\rfloor',
+  ceil: '\\left\\lceil #0\\right\\rceil',
+  round: '\\operatorname{round}\\left(#0\\right)',
+  min: '\\min\\left(#0,#?\\right)',
+  max: '\\max\\left(#0,#?\\right)',
+  sign: '\\operatorname{sign}\\left(#0\\right)',
+  rand: '\\operatorname{rand}\\left(\\right)',
+  randInt: '\\operatorname{randInt}\\left(#0,#?\\right)',
   'π': '\\pi',
   e: 'e',
   '∠': '\\angle',
@@ -67,6 +92,9 @@ const keyLatex: Record<Exclude<EnabledKeyLabel, 'AC' | 'DEL' | '='>, string> = {
   nPr: '\\operatorname{nPr}\\left(#?,#?\\right)',
   nCr: '\\operatorname{nCr}\\left(#?,#?\\right)',
   '%': '\\%',
+  'Γ': '\\Gamma\\left(#0\\right)',
+  erf: '\\operatorname{erf}\\left(#0\\right)',
+  erfc: '\\operatorname{erfc}\\left(#0\\right)',
 };
 
 /**
@@ -107,7 +135,7 @@ function preservePageScroll(): void {
  * @param expression Mathfield to edit.
  * @param key Label of the calculator key that was pressed.
  */
-export function editExpression(expression: MathfieldElement, key: Exclude<EnabledKeyLabel, '='>): void {
+export function editExpression(expression: MathfieldElement, key: ExpressionKey): void {
   expression.focus();
   if (key === 'AC') {
     expression.executeCommand('deleteAll');
@@ -115,7 +143,7 @@ export function editExpression(expression: MathfieldElement, key: Exclude<Enable
     expression.executeCommand('deleteBackward');
   } else {
     const latex = keyLatex[key];
-    if (/#[0@?]/.test(latex)) {
+    if (key === 'rand' || /#[0@?]/.test(latex)) {
       insertTemplate(expression, latex, sansSerif);
     } else {
       expression.insert(latex, { format: 'latex', style: sansSerif, selectionMode: 'placeholder' });
