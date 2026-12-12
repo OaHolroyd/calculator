@@ -1,5 +1,6 @@
 import { MathfieldElement } from 'mathlive';
 import type { EnabledKeyLabel } from './keypad';
+import { configureTemplateEditing, insertTemplate } from './math-templates';
 
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
@@ -84,6 +85,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   expression.menuItems = [];
   expression.onInsertStyle = mathFont;
   expression.onScrollIntoView = preservePageScroll;
+  configureTemplateEditing(expression);
   return { expression, result };
 }
 
@@ -112,11 +114,12 @@ export function editExpression(expression: MathfieldElement, key: Exclude<Enable
   } else if (key === 'DEL') {
     expression.executeCommand('deleteBackward');
   } else {
-    let latex = keyLatex[key];
-    if (latex.startsWith('#@') && !expression.selectionIsCollapsed) {
-      latex = latex.replace('#@', '\\left(#0\\right)');
+    const latex = keyLatex[key];
+    if (/#[0@?]/.test(latex)) {
+      insertTemplate(expression, latex, sansSerif);
+    } else {
+      expression.insert(latex, { format: 'latex', style: sansSerif, selectionMode: 'placeholder' });
     }
-    expression.insert(latex, { format: 'latex', style: sansSerif, selectionMode: 'placeholder' });
   }
 }
 

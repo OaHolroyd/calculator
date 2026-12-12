@@ -11,6 +11,15 @@ let previousAnswer = 0;
 renderKeypad(handleKey);
 expression.addEventListener('input', handleExpressionInput);
 angleButton.addEventListener('click', toggleAngleUnit);
+document.addEventListener('selectstart', preventNativeSelection);
+
+/**
+ * Prevent the browser from starting a native text selection on the calculator.
+ * @param event Native selection event from the page.
+ */
+function preventNativeSelection(event: Event): void {
+  event.preventDefault();
+}
 
 /**
  * Evaluate on equals and send the other keypad actions to the editor.
