@@ -1,0 +1,180 @@
+const fixedRows = [
+  ['x/y', '^', 'i', 'AC', '⌫'],
+  ['7', '8', '9', '(', ')'],
+  ['4', '5', '6', '×', '÷'],
+  ['1', '2', '3', '+', '−'],
+  ['0', '.', '(-)', 'ANS', '='],
+] as const;
+
+const scientificRows = {
+  Math: [
+    ['x²', 'x³', 'x⁻¹', '10ˣ', 'eˣ', '×10ⁿ'],
+    ['√', '∛', 'ⁿ√', 'log', 'ln', 'logₐ'],
+    ['|x|', 'x!'],
+  ],
+  Trig: [
+    ['sin', 'cos', 'tan', 'sin⁻¹', 'cos⁻¹', 'tan⁻¹'],
+    ['sinh', 'cosh', 'tanh', 'sinh⁻¹', 'cosh⁻¹', 'tanh⁻¹'],
+    ['°'],
+  ],
+  More: [
+    ['π', 'e', '∠', 'Re', 'Im', 'arg'],
+    ['conj', 'nPr', 'nCr', '%'],
+  ],
+} as const;
+
+/** Visible label that identifies a key in the calculator layout. */
+export type KeyLabel = typeof fixedRows[number][number] |
+  typeof scientificRows[keyof typeof scientificRows][number][number];
+
+const keyNames: Partial<Record<KeyLabel, string>> = {
+  'x/y': 'Fraction',
+  '^': 'Power',
+  i: 'Imaginary unit',
+  AC: 'All clear',
+  '⌫': 'Delete backward',
+  '(': 'Open parenthesis',
+  ')': 'Close parenthesis',
+  '×': 'Multiply',
+  '÷': 'Divide',
+  '−': 'Subtract',
+  '(-)': 'Negation',
+  ANS: 'Previous answer',
+  '=': 'Equals',
+  'x²': 'Square',
+  'x³': 'Cube',
+  'x⁻¹': 'Reciprocal',
+  '10ˣ': 'Power of ten',
+  'eˣ': 'Power of e',
+  '×10ⁿ': 'Scientific notation',
+  '√': 'Square root',
+  '∛': 'Cube root',
+  'ⁿ√': 'Nth root',
+  'logₐ': 'Logarithm with custom base',
+  '|x|': 'Absolute value',
+  'x!': 'Factorial',
+  'sin⁻¹': 'Inverse sine',
+  'cos⁻¹': 'Inverse cosine',
+  'tan⁻¹': 'Inverse tangent',
+  'sinh⁻¹': 'Inverse hyperbolic sine',
+  'cosh⁻¹': 'Inverse hyperbolic cosine',
+  'tanh⁻¹': 'Inverse hyperbolic tangent',
+  '°': 'Degrees',
+  '∠': 'Polar angle',
+  Re: 'Real part',
+  Im: 'Imaginary part',
+  arg: 'Argument',
+  conj: 'Complex conjugate',
+  nPr: 'Permutations',
+  nCr: 'Combinations',
+};
+
+/**
+ * Build a native calculator key with a visible label and an accessible name.
+ * @param label Key to render.
+ * @return Button ready to add to a keypad.
+ */
+function createKey(label: KeyLabel): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'key';
+  button.dataset.key = label;
+  button.textContent = label;
+  const name = keyNames[label];
+  if (name) button.setAttribute('aria-label', name);
+  return button;
+}
+
+/**
+ * Render each configured row into the keypad in order.
+ * @param container Grid that will contain the keys.
+ * @param rows Button labels grouped into rows.
+ */
+function renderRows(container: HTMLElement, rows: readonly (readonly KeyLabel[])[]): void {
+  for (const row of rows) {
+    const rowElement = document.createElement('div');
+    rowElement.className = 'key-row';
+    rowElement.append(...row.map(createKey));
+    container.append(rowElement);
+  }
+}
+
+/** Render the fixed keypad and switchable scientific panels. */
+export function renderKeypad(): void {
+  const tabs = document.getElementById('scientific-tabs')!;
+  const panels = document.getElementById('scientific-panels')!;
+  const fixed = document.getElementById('fixed-keypad')!;
+  const tabButtons: HTMLButtonElement[] = [];
+  const panelElements: HTMLElement[] = [];
+  let maxRows = 0;
+
+  for (const [title, rows] of Object.entries(scientificRows)) {
+    const id = title.toLowerCase();
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `tab-${id}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `panel-${id}`);
+    tab.textContent = title;
+    const panel = document.createElement('div');
+    panel.id = `panel-${id}`;
+    panel.className = 'keypad';
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    renderRows(panel, rows);
+    maxRows = Math.max(maxRows, rows.length);
+    tabs.append(tab);
+    panels.append(panel);
+    tabButtons.push(tab);
+    panelElements.push(panel);
+  }
+
+  /**
+   * Select one tab and expose only its panel to interaction.
+   * @param activeIndex Index of the tab to activate.
+   */
+  function selectTab(activeIndex: number): void {
+    for (const [index, tab] of tabButtons.entries()) {
+      const isActive = index === activeIndex;
+      tab.setAttribute('aria-selected', String(isActive));
+      tab.tabIndex = isActive ? 0 : -1;
+      panelElements[index].hidden = !isActive;
+    }
+  }
+
+  /**
+   * Activate the selected scientific tab when its button is clicked.
+   * @param event Click on the tab list.
+   */
+  function handleTabClick(event: MouseEvent): void {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    selectTab(tabButtons.indexOf(event.target));
+  }
+
+  /**
+   * Move between and activate tabs with the standard keyboard shortcuts.
+   * @param event Keyboard input on the tab list.
+   */
+  function handleTabKey(event: KeyboardEvent): void {
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    const count = tabButtons.length;
+    const index = tabButtons.indexOf(event.target);
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = (index + count - 1) % count; break;
+      case 'ArrowRight': next = (index + 1) % count; break;
+      case 'Home': next = 0; break;
+      case 'End': next = count - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    selectTab(next);
+    tabButtons[next].focus();
+  }
+
+  tabs.addEventListener('click', handleTabClick);
+  tabs.addEventListener('keydown', handleTabKey);
+  panels.style.setProperty('--panel-rows', String(maxRows));
+  selectTab(0);
+  renderRows(fixed, fixedRows);
+}

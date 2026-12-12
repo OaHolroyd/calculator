@@ -1,4 +1,7 @@
+import { renderKeypad } from './keypad';
 import './style.css';
+
+renderKeypad();
 
 /**
  * Register the offline worker for the built app and report registration failures.

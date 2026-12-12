@@ -1,14 +1,166 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  color: #f5f5f6;
+  background: #101113;
   font-family: system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  padding: 1.5rem;
 }
 
-h1 {
-  margin: 0;
-  font-size: 1.5rem;
+.calculator {
+  --key-gap: 0.375rem;
+  --key-size: clamp(2.75rem, 7dvh, 3.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  width: min(100%, 30rem);
+  min-height: min(100dvh, 52rem);
+  margin-inline: auto;
+  padding: calc(0.625rem + env(safe-area-inset-top)) max(0.625rem, env(safe-area-inset-right))
+    calc(0.625rem + env(safe-area-inset-bottom)) max(0.625rem, env(safe-area-inset-left));
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible {
+  outline: 2px solid #ffb46b;
+  outline-offset: 2px;
+}
+
+.settings {
+  display: flex;
+  align-items: center;
+}
+
+.angle-unit {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  color: #ffc287;
+  background: transparent;
+  font-size: 0.8rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.display {
+  display: grid;
+  grid-template-rows: minmax(2.875rem, 1fr) minmax(2.375rem, auto);
+  flex: 1;
+  min-width: 0;
+  padding: 0.625rem;
+  border: 1px solid #34363b;
+  border-radius: 0.875rem;
+  background: #191b1f;
+}
+
+.expression,
+.result {
+  min-width: 0;
+  font-size: clamp(1.4rem, 6vw, 2rem);
+}
+
+.result {
+  align-self: end;
+  text-align: right;
+}
+
+.scientific-tabs {
+  display: flex;
+  gap: var(--key-gap);
+}
+
+.scientific-tabs button {
+  flex: 1;
+  min-height: 2.75rem;
+  border: 1px solid #383a40;
+  border-radius: 0.65rem;
+  color: #ced0d5;
+  background: #1c1e22;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.scientific-tabs [aria-selected="true"] {
+  border-color: #9c6c43;
+  color: #ffd6ae;
+  background: #3e2c20;
+}
+
+.scientific-panels {
+  --key-columns: 6;
+  min-height: calc(var(--panel-rows, 1) * (var(--key-size) + var(--key-gap)) - var(--key-gap));
+}
+
+.fixed-keypad {
+  --key-columns: 5;
+}
+
+.keypad {
+  display: grid;
+  gap: var(--key-gap);
+}
+
+.keypad[hidden] {
+  display: none;
+}
+
+.key-row {
+  display: grid;
+  grid-template-columns: repeat(var(--key-columns), minmax(0, 1fr));
+  gap: var(--key-gap);
+}
+
+.key {
+  min-width: 0;
+  min-height: var(--key-size);
+  padding: 0 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  background: #2c2e34;
+  font-size: clamp(0.75rem, 3.55vw, 1rem);
+  white-space: nowrap;
+}
+
+.fixed-keypad .key {
+  background: #35373e;
+  font-size: clamp(1rem, 4vw, 1.4rem);
+}
+
+.fixed-keypad [data-key="AC"],
+.fixed-keypad [data-key="⌫"],
+.fixed-keypad [data-key="ANS"] {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.fixed-keypad [data-key="="] {
+  color: #1d1208;
+  background: #ffa14a;
+  font-weight: 750;
+}
+
+@media (hover: hover) {
+  .key:hover,
+  .angle-unit:hover {
+    border-color: #9c6c43;
+    filter: brightness(1.18);
+  }
+}
+
+.key:active {
+  filter: brightness(1.32);
 }
