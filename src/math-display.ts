@@ -36,6 +36,7 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string>
   '.': '.',
   '(-)': '\\class{calculator-unary-minus}{-}',
   ANS: '\\operatorname{Ans}',
+  relation: '=',
   'x²': '#@^2',
   'x³': '#@^3',
   'x⁻¹': '#@^{-1}',

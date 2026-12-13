@@ -1,4 +1,4 @@
-import { ComputeEngine, isFunction, isNumber, isSymbol, type Expression } from '@cortex-js/compute-engine';
+import { ComputeEngine, isFunction, isNumber, isSymbol, type Expression, type FunctionInterface } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
 import { isDisplayNumber } from './numeric-value.ts';
@@ -95,12 +95,12 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
       if (value !== undefined) engine.assign(name, engine.expr(value));
     }
 
-    const response = evaluate(request.latex, request.operation === 'symbolic', display);
+    const response = evaluate(request.latex, request.operation, display);
     if (request.operation !== 'calculate') return response;
     if (response.kind !== 'answer') return { kind: 'invalid-variable' };
     if (!request.finalAssignment) return response;
     engine.assign(request.finalAssignment.name, engine.expr(response.answer.value));
-    return evaluate(request.finalAssignment.latex, false, display);
+    return evaluate(request.finalAssignment.latex, 'calculate', display);
   } catch {
     return { kind: 'error', message: 'Could not complete the calculation' };
   } finally {
@@ -111,11 +111,13 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
 /**
  * Evaluate within the active expression scope.
  * @param latex Expression to evaluate.
- * @param symbolic Whether unresolved variables may remain in the result.
+ * @param operation How to interpret the parsed input.
  * @param display Presentation options for a numeric result.
  * @return Numeric or symbolic result, missing variables, or an error.
  */
-function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): EvaluationResponse {
+function evaluate(
+  latex: string, operation: Extract<EvaluationRequest, { latex: string }>['operation'], display: DisplayOptions,
+): EvaluationResponse {
   if (!latex || latex.includes('\\placeholder')) {
     return { kind: 'error', message: 'Incomplete expression' };
   }
@@ -125,6 +127,11 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     '\\operatorname$1{$2}');
   const expression = engine.parse(unstyled, { speculative: true });
   if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
+  if (operation === 'solve') return solveEquation(expression, display);
+  if (operation === 'evaluate' && isFunction(expression, 'Equal')) {
+    return isSingleEquation(expression) ? { kind: 'equation' } : { kind: 'error', message: 'Enter one equation' };
+  }
+  const symbolic = operation === 'symbolic';
   if (!symbolic) {
     const names = getFreeVariables(expression);
     if (names.length > 0) return { kind: 'variables', names };
@@ -148,6 +155,117 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
 
   const approximation = estimated || (!useExact && expression.has('Integrate'));
   const exactDisplay = useExact && (!isNumber(value) || value.isExact);
+  return numericAnswer(value, display, exactDisplay, approximation);
+}
+
+/**
+ * Check for a single equality between two expressions.
+ * @param expression Parsed calculator input.
+ * @return Whether the input has two sides without nested equalities.
+ */
+function isSingleEquation(expression: Expression): expression is Expression & FunctionInterface {
+  return isFunction(expression, 'Equal') && expression.ops.length === 2 &&
+    !expression.ops.some(side => side.has('Equal') || side.type.matches('boolean'));
+}
+
+/**
+ * Solve an explicit equation for x using the active answer and variable bindings.
+ * @param equation Parsed calculator input.
+ * @param display Answer presentation preferences.
+ * @return Exact numeric roots, a solution family, or a failure.
+ */
+function solveEquation(equation: Expression, display: DisplayOptions): EvaluationResponse {
+  if (!isSingleEquation(equation)) return { kind: 'error', message: 'Enter one equation' };
+  const names = getFreeVariables(equation);
+  if (!names.includes('x')) return { kind: 'error', message: 'Equation needs x' };
+  const missing = names.filter(name => name !== 'x');
+  if (missing.length) return { kind: 'error', message: `Set a value for ${missing.join(', ')}` };
+  if (!equation.isPure) return { kind: 'error', message: 'Equation must give consistent values' };
+
+  const solved = engine.expr(['Solve', equation, 'x']).evaluate();
+  if (!isFunction(solved, 'List') || !solved.ops.every(isExactRoot)) {
+    return { kind: 'error', message: 'Could not solve exactly' };
+  }
+  if (!solved.ops.length) return { kind: 'error', message: 'No solution' };
+
+  const roots = solved.ops;
+  const first = roots[0];
+  if (roots.some(root => root.freeVariables.includes('t'))) {
+    if (roots.length === 1 && isSymbol(first, 't') && equation.op1.sub(equation.op2).simplify().isSame(0)) {
+      return { kind: 'symbolic', latex: '\\text{Infinitely many solutions}' };
+    }
+    const families = roots.map(exactRootLatex).join(',\\quad ');
+    const solutions = roots.length === 1 ? `x=${families}` : `x\\in\\left\\{${families}\\right\\}`;
+    return { kind: 'symbolic', latex: `${solutions}\\quad(t\\in\\mathbb{Z})` };
+  }
+  if (roots.length === 1) return singleRootAnswer(first, display);
+  return { kind: 'symbolic', latex: roots.map(root => singleRootLatex(root, display)).join(',\\quad ') };
+}
+
+/**
+ * Recognize roots with no inexact numbers or unresolved symbols except the family parameter.
+ * @param root Candidate returned by the symbolic solver.
+ * @return Whether the candidate is an exact numeric value or family.
+ */
+function isExactRoot(root: Expression): boolean {
+  return root.isValid && root.isFinite !== false && root.freeVariables.every(name => name === 't') &&
+    (!isNumber(root) || root.isExact) && (!isFunction(root) || root.ops.every(isExactRoot));
+}
+
+/**
+ * Serialize an exact root without rounding its values.
+ * @param root Exact root or family from the engine.
+ * @return Display LaTeX with grouped digits.
+ */
+function exactRootLatex(root: Expression): string {
+  return root.toLatex({ digitGroupSeparator: answerDigitGroupSeparator, digits: 'max' });
+}
+
+/**
+ * Present a single root as a reusable calculator answer where possible.
+ * @param root Exact numeric solution.
+ * @param display Answer presentation preferences.
+ * @return The answer, with a separate exact presentation when needed.
+ */
+function singleRootAnswer(root: Expression, display: DisplayOptions): EvaluationResponse {
+  if (isDisplayNumber(root.json)) return numericAnswer(root, display, true, false);
+
+  // Angle-dependent functions must not change value when a stored root is reused.
+  const value = root.N();
+  const exactPresentation = exactRootLatex(root);
+  if (!value.isNumber || value.isFinite !== true || !isDisplayNumber(value.json)) {
+    return { kind: 'symbolic', latex: exactPresentation };
+  }
+  const response = numericAnswer(value, display, false, false);
+  response.answer.exactPresentation = exactPresentation;
+  response.answer.exactLatex = exactPresentation.replaceAll(thousandsSeparator, '');
+  response.answer.canApproximate = true;
+  if (display.displayMode === 'frac' && display.complexFormat === 'rect') response.answer.latex = exactPresentation;
+  return response;
+}
+
+/**
+ * Format one root of a result containing several numeric roots.
+ * @param root Exact numeric solution.
+ * @param display Answer presentation preferences.
+ * @return Display LaTeX for the root.
+ */
+function singleRootLatex(root: Expression, display: DisplayOptions): string {
+  const response = singleRootAnswer(root, display);
+  return response.kind === 'answer' ? response.answer.latex : exactRootLatex(root);
+}
+
+/**
+ * Build an answer from a finite numeric result and its display preferences.
+ * @param value Calculator value with full available precision.
+ * @param display Answer presentation preferences.
+ * @param exactDisplay Whether the value supports exact answer controls.
+ * @param approximation Whether the calculation returned an estimate.
+ * @return Reusable answer and formatted display.
+ */
+function numericAnswer(
+  value: Expression, display: DisplayOptions, exactDisplay: boolean, approximation: boolean,
+): Extract<EvaluationResponse, { kind: 'answer' }> {
   const serialized = value.json;
   const integer = exactDisplay && value.isInteger === true;
   const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
@@ -197,6 +315,9 @@ function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpre
     }
     const displayMode = request.operation === 'display' ? display.displayMode
       : request.operation === 'decimal' ? 'dec' : 'eng';
+    if (request.exactPresentation !== undefined && displayMode === 'frac' && display.complexFormat === 'rect') {
+      return { kind: 'formatted', latex: request.exactPresentation };
+    }
     const formatted = formatValue(value, { ...display, displayMode }, request.exponent);
     return { kind: 'formatted', ...formatted, latex: request.approximate ? `\\approx ${formatted.latex}` : formatted.latex };
   } catch {

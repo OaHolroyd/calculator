@@ -29,7 +29,7 @@ const scientificRows = {
     ["nPr", "nCr", "|x|", "x!", "Re", "Im"],
   ],
   Advanced: [
-    ["∫", "d/dx", "∑", "∏", "lim", "x"],
+    ["∫", "d/dx", "∑", "∏", "lim", "relation"],
     ["Γ", "erf", "erfc", "VARS"],
     variableKeys,
   ],
@@ -52,6 +52,7 @@ const textKeyLabels = new Set<EnabledKeyLabel>([
 ]);
 
 const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
+  relation: "=",
   "<-": "\\leftarrow",
   "×": "\\times",
   "÷": "\\div",
@@ -118,6 +119,7 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
 };
 
 const keyNames: Partial<Record<EnabledKeyLabel, string>> = {
+  relation: "Insert equals sign",
   "x/y": "Fraction",
   "^": "Power",
   i: "Imaginary unit",

@@ -33,6 +33,34 @@ test('tries exact calculus before displaying a single numerical estimate', calcu
 test('formats an answer without changing its underlying value', answerFormats);
 test('applies display settings to new and existing numeric answers', displaySettings);
 test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
+test('solves for x with exact roots, stored values, and periodic families', exactEquations);
+
+/** Verify equation detection, root formatting, and errors before numerical fallback. */
+function exactEquations() {
+  const solve = { operation: 'solve' };
+  assert.deepEqual(calculate('x+1=2'), { kind: 'equation' });
+  assert.deepEqual(calculate('x+1'), { kind: 'variables', names: ['x'] });
+  assert.equal(calculate('x=1=2').kind, 'error');
+  assert.equal(calculate('x+1', solve).kind, 'error');
+  expectAnswer('2x=1', '\\frac{1}{2}', solve);
+  expectAnswer('Ax=6', '2', { ...solve, variables: { A: 3 } });
+  expectAnswer('x+\\operatorname{Ans}=7', '3', { ...solve, previousAnswer: 4 });
+  assert.equal(calculate('Ax=6', solve).message, 'Set a value for A');
+  assert.equal(calculate('A+1=2', solve).message, 'Equation needs x');
+  assert.equal(calculate('x=x+1', solve).message, 'No solution');
+  assert.equal(calculate('x=x', solve).latex, '\\text{Infinitely many solutions}');
+  assert.equal(calculate('x^2=4', solve).latex, '2,\\quad -2');
+  assert.equal(calculate('x^2+1=0', solve).latex, '\\imaginaryI,\\quad -\\imaginaryI');
+  for (const [angleUnit, period] of [['rad', '\\pi t'], ['deg', '180t'], ['grad', '200t']]) {
+    assert.equal(calculate('\\sin(x)=0', { ...solve, angleUnit }).latex,
+      `x=${period}\\quad(t\\in\\mathbb{Z})`);
+  }
+  const logarithm = calculate('2^x=3', solve).answer;
+  assert.equal(logarithm.latex, '\\log_{2}(3)');
+  assert.deepEqual(compute({
+    operation: 'display', value: logarithm.value, exactPresentation: logarithm.exactPresentation,
+  }), { kind: 'formatted', latex: logarithm.latex });
+}
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */
 function exactNumbers() {

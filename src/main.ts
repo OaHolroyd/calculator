@@ -30,6 +30,11 @@ type PendingCalculation = {
 /** Presentation currently applied to the answer on screen. */
 type AnswerMode = DisplayOptions['displayMode'] | 'factorize';
 
+/** Actions available for the last submitted input. */
+type EvaluationOffer = { latex: string } & (
+  { kind: 'equation' } | { kind: 'variables'; unknowns: readonly string[] }
+);
+
 const answerContinuations = new Set([
   '+', '−', '-', '×', '*', '÷', '/', '^', 'x²', 'x³', 'x⁻¹', 'x/y', '×10ⁿ', 'x!', '!', '%', '°', '∠',
 ]);
@@ -37,6 +42,9 @@ const answerContinuations = new Set([
 const { expression, result } = configureMathDisplay();
 const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
 const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
+const calcChoice = document.querySelector<HTMLButtonElement>('#choose-calc')!;
+const evalChoice = document.querySelector<HTMLButtonElement>('#choose-eval')!;
+const solveChoice = document.querySelector<HTMLButtonElement>('#choose-solv')!;
 const memory = loadCalculatorMemory();
 const history = loadCalculationHistory();
 const historyView = configureHistoryView(history, recallExpression, clearHistory);
@@ -48,7 +56,7 @@ let engineeringExponent: number | undefined;
 let answerMode: AnswerMode = settings.displayMode;
 let canFallBackToEngineering = false;
 let pendingStore: StoredValue | undefined;
-let offer: { latex: string; unknowns: readonly string[] } | undefined;
+let offer: EvaluationOffer | undefined;
 let calculation: PendingCalculation | undefined;
 let evaluationRequest = 0;
 let submittedExpression: string | undefined;
@@ -65,8 +73,9 @@ expression.addEventListener('pointerup', resumeEditingExpression, { capture: tru
 expression.addEventListener('keydown', prepareKeyboardEntry, { capture: true });
 expression.addEventListener('beforeinput', handleBeforeExpressionInput, { capture: true });
 expression.addEventListener('input', handleExpressionInput);
-document.querySelector<HTMLButtonElement>('#choose-calc')!.addEventListener('click', startCalculation);
-document.querySelector<HTMLButtonElement>('#choose-eval')!.addEventListener('click', evaluateSymbolically);
+calcChoice.addEventListener('click', startCalculation);
+evalChoice.addEventListener('click', evaluateSymbolically);
+solveChoice.addEventListener('click', solveSubmittedEquation);
 document.addEventListener('selectstart', preventNativeSelection);
 observeResultOverflow(result, useEngineeringForOverflow);
 
@@ -227,7 +236,7 @@ function clearHistory(): void {
 }
 
 /**
- * Evaluate known inputs or offer CALC and EVAL for unresolved symbols.
+ * Evaluate an expression or offer the available equation or variable actions.
  * @return Completion of the variable check and its resulting action.
  */
 async function submitExpression(): Promise<void> {
@@ -273,7 +282,7 @@ async function runComputation(request: EvaluationRequest): Promise<EvaluationRes
 }
 
 /**
- * Display an expression result, its variable choices, or a calculation error.
+ * Display a result, the available evaluation choices, or a calculation error.
  * @param response Current computation response.
  * @param latex Expression that produced the response.
  * @param display Preferences used when formatting the response.
@@ -294,8 +303,9 @@ function publishResult(response: EvaluationResponse, latex: string, display: Dis
   }
   submittedExpression = undefined;
   if (response.kind === 'variables') {
-    offer = { latex, unknowns: response.names };
-    choices.hidden = false;
+    showEvaluationChoices({ kind: 'variables', latex, unknowns: response.names });
+  } else if (response.kind === 'equation') {
+    showEvaluationChoices({ kind: 'equation', latex });
   } else if (response.kind === 'error') {
     setAnswerStatus(response.message, true);
   }
@@ -393,6 +403,7 @@ async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<v
   const response = await runComputation({
     operation: mode === 'factorize' ? 'factorize' : 'display',
     value: answer.value, angleUnit: settings.angleUnit, exponent, approximate: answer.approximate,
+    exactPresentation: answer.exactPresentation,
     display: { ...settings, displayMode: mode === 'factorize' ? settings.displayMode : mode },
   });
   if (!response || answer !== displayedAnswer) return;
@@ -404,10 +415,37 @@ async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<v
   }
 }
 
+/**
+ * Offer the actions appropriate for the current equation or unresolved variables.
+ * @param next Choices and the input to use when one is selected.
+ */
+function showEvaluationChoices(next: EvaluationOffer): void {
+  offer = next;
+  calcChoice.hidden = next.kind !== 'variables';
+  evalChoice.hidden = calcChoice.hidden;
+  solveChoice.hidden = next.kind !== 'equation';
+  choices.hidden = false;
+}
+
 /** Dismiss the evaluation choice when the expression changes or a mode is selected. */
 function hideEvaluationChoices(): void {
   offer = undefined;
   choices.hidden = true;
+}
+
+/** Solve the equation offered by the last submission. */
+async function solveSubmittedEquation(): Promise<void> {
+  if (offer?.kind !== 'equation') return;
+  const { latex } = offer;
+  hideEvaluationChoices();
+  expression.focus();
+  submittedExpression = expression.value;
+  const display = settings;
+  const response = await runComputation({
+    operation: 'solve', latex, angleUnit: settings.angleUnit, display,
+    previousAnswer: memory.ans?.value ?? 0, variables: getVariableBindings(memory),
+  });
+  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex, display);
 }
 
 /**
@@ -415,7 +453,7 @@ function hideEvaluationChoices(): void {
  * @return Completion of the symbolic evaluation.
  */
 async function evaluateSymbolically(): Promise<void> {
-  if (!offer) return;
+  if (offer?.kind !== 'variables') return;
   const { latex } = offer;
   hideEvaluationChoices();
   expression.focus();
@@ -430,7 +468,7 @@ async function evaluateSymbolically(): Promise<void> {
 
 /** Save the original expression and switch the mathfield to the first CALC prompt. */
 function startCalculation(): void {
-  if (!offer) return;
+  if (offer?.kind !== 'variables') return;
   calculation = {
     original: expression.value, position: expression.position,
     latex: offer.latex, unknowns: offer.unknowns, values: {}, index: 0,
