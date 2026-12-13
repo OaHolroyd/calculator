@@ -34,6 +34,7 @@ test('formats an answer without changing its underlying value', answerFormats);
 test('applies display settings to new and existing numeric answers', displaySettings);
 test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
 test('solves for x with exact roots, stored values, and periodic families', exactEquations);
+test('finds one real root from a guess when exact solving is unavailable', numericalEquations);
 
 /** Verify equation detection, root formatting, and errors before numerical fallback. */
 function exactEquations() {
@@ -60,6 +61,22 @@ function exactEquations() {
   assert.deepEqual(compute({
     operation: 'display', value: logarithm.value, exactPresentation: logarithm.exactPresentation,
   }), { kind: 'formatted', latex: logarithm.latex });
+}
+
+/** Verify numerical roots, repeated roots, and rejection of false sign changes. */
+function numericalEquations() {
+  const numeric = { operation: 'solve-numeric', guess: '0' };
+  assert.deepEqual(calculate('\\cos(x)=x', { operation: 'solve' }), { kind: 'solve-guess' });
+  assert.deepEqual(calculate('x^5-x+1=0', { operation: 'solve' }), { kind: 'solve-guess' });
+  expectAnswer('\\cos(x)=x', '\\approx 0.7390851332', numeric);
+  expectAnswer('\\cos(x)=x', '\\approx 0.9998477415', { ...numeric, angleUnit: 'deg' });
+  expectAnswer('(\\cos(x)-x)^2=0', '\\approx 0.7390851332', numeric);
+  expectAnswer('\\sin(x^2)=0', '\\approx 1.772453851', { ...numeric, guess: '2' });
+  expectAnswer('\\sin(x^2)=0', '\\approx -1.772453851', { ...numeric, guess: '-2' });
+  expectAnswer('\\ln(x)+x=3', '\\approx 2.207940032', numeric);
+  assert.equal(calculate('\\cos(x)=x', { ...numeric, guess: 'i' }).message, 'Enter a real starting guess');
+  assert.equal(calculate('\\frac{1}{x-1}=0', numeric).message, 'No root found near guess');
+  assert.equal(calculate('\\operatorname{sign}(x-0.123)=1/2', numeric).message, 'No root found near guess');
 }
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */

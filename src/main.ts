@@ -17,11 +17,15 @@ import type { DisplayOptions, CalculatorSettings } from './settings';
 import { configureVariablesDialog } from './variables-dialog';
 import './style.css';
 
-/** Expression saved while CALC collects values from the keypad. */
-type PendingCalculation = {
+/** Input saved while the editor temporarily collects a value. */
+type SavedExpression = {
   original: string;
   position: number;
   latex: string;
+};
+
+/** Expression saved while CALC collects values from the keypad. */
+type PendingCalculation = SavedExpression & {
   unknowns: readonly string[];
   values: Record<string, Answer['value']>;
   index: number;
@@ -58,6 +62,7 @@ let canFallBackToEngineering = false;
 let pendingStore: StoredValue | undefined;
 let offer: EvaluationOffer | undefined;
 let calculation: PendingCalculation | undefined;
+let solveGuess: SavedExpression | undefined;
 let evaluationRequest = 0;
 let submittedExpression: string | undefined;
 
@@ -118,11 +123,16 @@ function handleKey(key: EnabledKeyLabel): void {
     }
   } else if (key === 'FACT' || key === 'ENG' || key === '<-' || key === 'frac/decimal') {
     formatDisplayedAnswer(key);
-  } else if (key === 'AC' && calculation) {
+  } else if (key === 'AC' && (calculation || solveGuess)) {
     evaluationRequest++;
     cancelEvaluation();
     submittedExpression = undefined;
-    restoreCalculation();
+    if (solveGuess) {
+      restoreInput(solveGuess);
+      solveGuess = undefined;
+    } else {
+      restoreCalculation();
+    }
   } else {
     if (key !== 'AC' && key !== 'DEL') startNewExpression(answerContinuations.has(key));
     editExpression(expression, key);
@@ -210,6 +220,8 @@ function handleExpressionInput(): void {
   clearResult();
   if (calculation) {
     promptForVariable();
+  } else if (solveGuess) {
+    promptForSolveGuess();
   } else {
     setAnswerStatus('');
   }
@@ -221,6 +233,7 @@ function handleExpressionInput(): void {
  */
 function recallExpression(latex: string): void {
   calculation = undefined;
+  solveGuess = undefined;
   submittedExpression = undefined;
   restoreTemplateExpression(expression, latex);
   handleExpressionInput();
@@ -241,6 +254,10 @@ function clearHistory(): void {
  */
 async function submitExpression(): Promise<void> {
   const latex = expression.getValue('latex-unstyled').trim();
+  if (solveGuess) {
+    await submitSolveGuess(latex, solveGuess);
+    return;
+  }
   if (calculation) {
     await acceptVariableValue(latex);
     return;
@@ -306,6 +323,8 @@ function publishResult(response: EvaluationResponse, latex: string, display: Dis
     showEvaluationChoices({ kind: 'variables', latex, unknowns: response.names });
   } else if (response.kind === 'equation') {
     showEvaluationChoices({ kind: 'equation', latex });
+  } else if (response.kind === 'solve-guess') {
+    startSolveGuess(latex);
   } else if (response.kind === 'error') {
     setAnswerStatus(response.message, true);
   }
@@ -449,6 +468,50 @@ async function solveSubmittedEquation(): Promise<void> {
 }
 
 /**
+ * Save the equation and switch the editor to a replaceable starting guess.
+ * @param latex Equation that could not be solved exactly.
+ */
+function startSolveGuess(latex: string): void {
+  solveGuess = { original: expression.value, position: expression.position, latex };
+  expression.setValue('0', { silenceNotifications: true });
+  expression.focus();
+  expression.select();
+  promptForSolveGuess();
+}
+
+/** Show how to submit a starting guess for the numerical search. */
+function promptForSolveGuess(): void {
+  const prompt = 'Enter a starting guess for x, then press =';
+  if (answerStatus.textContent !== prompt) setAnswerStatus(prompt);
+}
+
+/**
+ * Search for one real root, restoring the equation after a successful solve.
+ * @param guess LaTeX from the temporary guess editor.
+ * @param current Equation captured when the prompt opened.
+ * @return Completion of this numerical attempt.
+ */
+async function submitSolveGuess(guess: string, current: SavedExpression): Promise<void> {
+  submittedExpression = expression.value;
+  const display = settings;
+  const response = await runComputation({
+    operation: 'solve-numeric', latex: current.latex, guess, angleUnit: settings.angleUnit, display,
+    previousAnswer: memory.ans?.value ?? 0, variables: getVariableBindings(memory),
+  });
+  if (!response || current !== solveGuess || guess !== expression.getValue('latex-unstyled').trim()) return;
+
+  if (response.kind === 'error') {
+    submittedExpression = undefined;
+    setAnswerStatus(response.message, true);
+  } else if (response.kind === 'answer') {
+    solveGuess = undefined;
+    restoreInput(current);
+    submittedExpression = expression.value;
+    publishResult(response, current.latex, display);
+  }
+}
+
+/**
  * Simplify the offered expression while retaining its unresolved variables.
  * @return Completion of the symbolic evaluation.
  */
@@ -525,8 +588,16 @@ async function acceptVariableValue(latex: string): Promise<void> {
 /** Restore the expression after CALC finishes or the user cancels with AC. */
 function restoreCalculation(): void {
   if (!calculation) return;
-  const { original, position } = calculation;
+  const current = calculation;
   calculation = undefined;
+  restoreInput(current);
+}
+
+/**
+ * Restore the original input and cursor after a temporary editing prompt.
+ * @param saved Expression and selection position to restore.
+ */
+function restoreInput({ original, position }: SavedExpression): void {
   expression.setValue(original, { silenceNotifications: true });
   expression.position = position;
   setAnswerStatus('');
@@ -544,6 +615,7 @@ function applySettings(next: CalculatorSettings, key: SettingKey): void {
     evaluationRequest++;
     cancelEvaluation();
     if (calculation) promptForVariable();
+    else if (solveGuess) promptForSolveGuess();
     else if (answerStatus.textContent === 'Checking expression…') setAnswerStatus('');
     if (settings.complexFormat !== 'polar' || displayedAnswer?.canUseEngineering !== false) return;
   }

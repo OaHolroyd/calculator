@@ -8,14 +8,16 @@ export type AngleUnit = CalculatorSettings['angleUnit'];
 export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>>>;
 
 /** Input and bindings for a calculation submitted to the worker. */
-export type EvaluationRequest = { display?: DisplayOptions } & ({
-  operation: 'evaluate' | 'symbolic' | 'calculate' | 'solve';
+export type EvaluationRequest = { display?: DisplayOptions } & (({
   latex: string;
   angleUnit: AngleUnit;
   previousAnswer: MathJsonExpression;
   variables: VariableValues;
-  finalAssignment?: { name: string; latex: string };
-} | {
+} & (
+  { operation: 'evaluate' | 'symbolic' | 'solve' }
+  | { operation: 'calculate'; finalAssignment?: { name: string; latex: string } }
+  | { operation: 'solve-numeric'; guess: string }
+)) | {
   operation: 'display' | 'decimal' | 'factorize' | 'engineering';
   value: MathJsonExpression;
   angleUnit?: AngleUnit;
@@ -43,6 +45,7 @@ export type EvaluationResponse =
   | { kind: 'symbolic'; latex: string }
   | { kind: 'variables'; names: readonly string[] }
   | { kind: 'equation' }
+  | { kind: 'solve-guess' }
   | { kind: 'invalid-variable' }
   | { kind: 'formatted'; latex: string; exponent?: number }
   | { kind: 'error'; message: string };

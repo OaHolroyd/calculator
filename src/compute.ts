@@ -2,6 +2,7 @@ import { ComputeEngine, isFunction, isNumber, isSymbol, type Expression, type Fu
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
 import { isDisplayNumber } from './numeric-value.ts';
+import { findRealRoot } from './real-root.ts';
 import { defaultSettings, type DisplayOptions } from './settings.ts';
 
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
@@ -95,7 +96,8 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
       if (value !== undefined) engine.assign(name, engine.expr(value));
     }
 
-    const response = evaluate(request.latex, request.operation, display);
+    const guess = request.operation === 'solve-numeric' ? request.guess : undefined;
+    const response = evaluate(request.latex, request.operation, display, guess);
     if (request.operation !== 'calculate') return response;
     if (response.kind !== 'answer') return { kind: 'invalid-variable' };
     if (!request.finalAssignment) return response;
@@ -113,21 +115,20 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
  * @param latex Expression to evaluate.
  * @param operation How to interpret the parsed input.
  * @param display Presentation options for a numeric result.
+ * @param guess Starting point text for numerical solving.
  * @return Numeric or symbolic result, missing variables, or an error.
  */
 function evaluate(
   latex: string, operation: Extract<EvaluationRequest, { latex: string }>['operation'], display: DisplayOptions,
+  guess?: string,
 ): EvaluationResponse {
   if (!latex || latex.includes('\\placeholder')) {
     return { kind: 'error', message: 'Incomplete expression' };
   }
 
-  // MathLive can preserve an upright-font wrapper inside the operator name.
-  const unstyled = latex.replace(/\\operatorname(\*?)\{\\(?:mathrm|mathsf)\{([a-z][a-z0-9]*)\}\}/gi,
-    '\\operatorname$1{$2}');
-  const expression = engine.parse(unstyled, { speculative: true });
+  const expression = parseInput(latex);
   if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
-  if (operation === 'solve') return solveEquation(expression, display);
+  if (operation === 'solve' || operation === 'solve-numeric') return solveEquation(expression, display, guess);
   if (operation === 'evaluate' && isFunction(expression, 'Equal')) {
     return isSingleEquation(expression) ? { kind: 'equation' } : { kind: 'error', message: 'Enter one equation' };
   }
@@ -159,6 +160,17 @@ function evaluate(
 }
 
 /**
+ * Parse calculator input and normalize font styling embedded in operator names.
+ * @param latex LaTeX from the MathLive editor.
+ * @return The parsed Compute Engine expression.
+ */
+function parseInput(latex: string): Expression {
+  const unstyled = latex.replace(/\\operatorname(\*?)\{\\(?:mathrm|mathsf)\{([a-z][a-z0-9]*)\}\}/gi,
+    '\\operatorname$1{$2}');
+  return engine.parse(unstyled, { speculative: true });
+}
+
+/**
  * Check for a single equality between two expressions.
  * @param expression Parsed calculator input.
  * @return Whether the input has two sides without nested equalities.
@@ -172,19 +184,21 @@ function isSingleEquation(expression: Expression): expression is Expression & Fu
  * Solve an explicit equation for x using the active answer and variable bindings.
  * @param equation Parsed calculator input.
  * @param display Answer presentation preferences.
- * @return Exact numeric roots, a solution family, or a failure.
+ * @param guess Starting point when numerical solving was requested.
+ * @return Roots, a solution family, a request for a guess, or a failure.
  */
-function solveEquation(equation: Expression, display: DisplayOptions): EvaluationResponse {
+function solveEquation(equation: Expression, display: DisplayOptions, guess?: string): EvaluationResponse {
   if (!isSingleEquation(equation)) return { kind: 'error', message: 'Enter one equation' };
   const names = getFreeVariables(equation);
   if (!names.includes('x')) return { kind: 'error', message: 'Equation needs x' };
   const missing = names.filter(name => name !== 'x');
   if (missing.length) return { kind: 'error', message: `Set a value for ${missing.join(', ')}` };
   if (!equation.isPure) return { kind: 'error', message: 'Equation must give consistent values' };
+  if (guess !== undefined) return solveNumerically(equation.op1, equation.op2, guess, display);
 
   const solved = engine.expr(['Solve', equation, 'x']).evaluate();
   if (!isFunction(solved, 'List') || !solved.ops.every(isExactRoot)) {
-    return { kind: 'error', message: 'Could not solve exactly' };
+    return { kind: 'solve-guess' };
   }
   if (!solved.ops.length) return { kind: 'error', message: 'No solution' };
 
@@ -200,6 +214,56 @@ function solveEquation(equation: Expression, display: DisplayOptions): Evaluatio
   }
   if (roots.length === 1) return singleRootAnswer(first, display);
   return { kind: 'symbolic', latex: roots.map(root => singleRootLatex(root, display)).join(',\\quad ') };
+}
+
+/**
+ * Search for one real solution without altering the equation's bindings.
+ * @param left Left side of the submitted equation.
+ * @param right Right side of the submitted equation.
+ * @param guess Editable numerical starting point.
+ * @param display Answer presentation preferences.
+ * @return A marked approximation or an error the user can retry with another guess.
+ */
+function solveNumerically(left: Expression, right: Expression, guess: string, display: DisplayOptions): EvaluationResponse {
+  const start = parseInput(guess);
+  if (!start.isValid || getFreeVariables(start).length) {
+    return { kind: 'error', message: 'Enter a real starting guess' };
+  }
+  const approximation = start.N();
+  if (!isFiniteReal(approximation) || !Number.isFinite(approximation.re)) {
+    return { kind: 'error', message: 'Enter a real starting guess' };
+  }
+  const root = findRealRoot(residualAt, approximation.re);
+  return root === undefined ? { kind: 'error', message: 'No root found near guess' }
+    : numericAnswer(engine.number(root), display, false, true);
+
+  /**
+   * Evaluate both sides at x before subtracting to check their real domains.
+   * @param x Trial point in the real search.
+   * @return Finite signed difference, if representable without underflow to zero.
+   */
+  function residualAt(x: number): number | undefined {
+    const bindings = { x: engine.number(x) };
+    try {
+      const a = left.subs(bindings).N();
+      const b = right.subs(bindings).N();
+      if (!isFiniteReal(a) || !isFiniteReal(b)) return undefined;
+      const difference = a.sub(b);
+      const residual = difference.re;
+      return residual !== 0 || difference.isSame(0) ? residual : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+}
+
+/**
+ * Check that a numerical value is finite and belongs to the real domain.
+ * @param value Evaluated expression.
+ * @return Whether the value is a finite real number.
+ */
+function isFiniteReal(value: Expression): boolean {
+  return value.isValid && value.isNumber === true && value.isFinite === true && value.im === 0;
 }
 
 /**
