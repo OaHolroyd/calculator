@@ -53,6 +53,10 @@ function scientificFunctions() {
   expectAnswer('\\operatorname{sinc}(2)', '0.4546487134', { angleUnit: 'deg' });
   expectAnswer('\\operatorname{mod}(-7,-3)', '2');
   expectAnswer('\\operatorname{randInt}(4,4)', '4');
+  const random = calculate('\\operatorname{\\mathrm{randInt}}\\left(1,10\\right)');
+  assert.equal(random.kind, 'answer');
+  assert.ok(Number.isInteger(random.answer.value) && random.answer.value >= 1 && random.answer.value <= 10);
+  expectAnswer('\\operatorname{\\mathrm{atan2}}\\left(1,-1\\right)', '\\frac{3\\pi}{4}');
   expectAnswer('\\operatorname{nPr}(5,2)', '20');
   expectAnswer('\\Gamma(5)', '24');
   expectAnswer('\\operatorname{erfc}(1)', '0.1572992071');

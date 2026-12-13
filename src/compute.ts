@@ -133,7 +133,10 @@ function evaluate(latex: string, symbolic: boolean): EvaluationResponse {
     return { kind: 'error', message: 'Incomplete expression' };
   }
 
-  const expression = engine.parse(latex, { speculative: true });
+  // MathLive can preserve an upright-font wrapper inside the operator name.
+  const unstyled = latex.replace(/\\operatorname(\*?)\{\\(?:mathrm|mathsf)\{([a-z][a-z0-9]*)\}\}/gi,
+    '\\operatorname$1{$2}');
+  const expression = engine.parse(unstyled, { speculative: true });
   if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
   if (!symbolic && expression.freeVariables.length > 0) {
     return { kind: 'variables', names: expression.freeVariables };
