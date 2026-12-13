@@ -14,6 +14,11 @@
   font-style: normal;
 }
 
+/* Allow for Inter's italic overhang. A constant's side script already extends its box. */
+.ML__latex :is(.calculator-italic-symbol, .ML__it):not(:has(.ML__msubsup)) {
+  padding-inline-end: 0.14em;
+}
+
 /* The small radical must meet the overbar using MathLive's measured glyph. */
 .ML__latex .ML__sqrt-sign .ML__small-delim {
   font-family: KaTeX_Main;

@@ -554,6 +554,7 @@ button:focus-visible {
 
 .variable-name {
   font-weight: 700;
+  font-style: italic;
 }
 
 .variable-value {

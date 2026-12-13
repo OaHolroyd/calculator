@@ -1,6 +1,6 @@
 import { convertLatexToMarkup } from "mathlive";
-import { variableKeys } from "./calculator-memory";
-import { reciprocalExponentLatex, styleVariableX, unaryMinusLatex } from "./math-notation";
+import { isVariableKey, variableKeys } from "./calculator-memory";
+import { reciprocalExponentLatex, unaryMinusLatex } from "./math-notation";
 import "mathlive/static.css";
 
 const answerKeys = ["ENG", "<-", "frac/decimal", "FACT", "STO"] as const;
@@ -56,23 +56,25 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   "÷": "\\div",
   "−": "-",
   "(-)": `(${unaryMinusLatex})`,
-  "x/y": "\\frac{x}{y}",
-  "^": "x^y",
-  "x²": "x^2",
-  "x³": "x^3",
-  "x⁻¹": `x${reciprocalExponentLatex}`,
-  "10ˣ": "10^x",
-  eˣ: "e^x",
-  "×10ⁿ": "\\times 10^n",
-  "√": "\\sqrt{x}",
-  "∛": "\\sqrt[3]{x}",
-  "ⁿ√": "\\sqrt[n]{x}",
+  "x/y": "\\frac{\\mathit{x}}{\\mathit{y}}",
+  "^": "\\mathit{x}^{\\mathit{y}}",
+  x: "\\mathit{x}",
+  "x²": "\\mathit{x}^2",
+  "x³": "\\mathit{x}^3",
+  "x⁻¹": `\\mathit{x}${reciprocalExponentLatex}`,
+  "10ˣ": "10^{\\mathit{x}}",
+  eˣ: "e^{\\mathit{x}}",
+  "×10ⁿ": "\\times 10^{\\mathit{n}}",
+  "√": "\\sqrt{\\mathit{x}}",
+  "∛": "\\sqrt[3]{\\mathit{x}}",
+  "ⁿ√": "\\sqrt[\\mathit{n}]{\\mathit{x}}",
   log: "\\log",
   ln: "\\ln",
-  logₐ: "\\log_a",
-  "|x|": "\\lvert x\\rvert",
+  logₐ: "\\log_{\\mathit{a}}",
+  "|x|": "\\lvert\\mathit{x}\\rvert",
+  "x!": "\\mathit{x}!",
   "∫": "\\int",
-  "d/dx": "\\frac{d}{dx}",
+  "d/dx": "\\frac{d}{d\\mathit{x}}",
   "∑": "\\sum",
   "∏": "\\prod",
   lim: "\\lim",
@@ -94,8 +96,8 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   mod: "\\bmod",
   gcd: "\\gcd",
   lcm: "\\operatorname{lcm}",
-  floor: "\\lfloor x\\rfloor",
-  ceil: "\\lceil x\\rceil",
+  floor: "\\lfloor\\mathit{x}\\rfloor",
+  ceil: "\\lceil\\mathit{x}\\rceil",
   round: "\\operatorname{round}",
   min: "\\min",
   max: "\\max",
@@ -107,9 +109,9 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   Re: "\\operatorname{Re}",
   Im: "\\operatorname{Im}",
   arg: "\\arg",
-  conj: "\\overline{x}",
-  nPr: "{}_nP_r",
-  nCr: "{}_nC_r",
+  conj: "\\overline{\\mathit{x}}",
+  nPr: "{}_{\\mathit{n}}P_{\\mathit{r}}",
+  nCr: "{}_{\\mathit{n}}C_{\\mathit{r}}",
   "%": "\\%",
   Γ: "\\Gamma",
   erf: "\\operatorname{erf}",
@@ -209,14 +211,14 @@ function createKey(
     const math = document.createElement("span");
     math.className = "key-math";
     math.setAttribute("aria-hidden", "true");
+    const latex = keyLabelLatex[label] ?? (isVariableKey(label) ? `\\mathit{${label}}` : label);
     math.innerHTML = convertLatexToMarkup(
-      `\\mathsf{${keyLabelLatex[label] ?? label}}`,
+      `\\mathsf{${latex}}`,
       {
         defaultMode: "inline-math",
         letterShapeStyle: "upright",
       },
     );
-    styleVariableX(math);
     button.append(math);
   }
   button.disabled = keysRequiringAnswer.has(label);
