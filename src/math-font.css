@@ -3,6 +3,17 @@
   font-family: var(--calculator-typeface), KaTeX_SansSerif, KaTeX_Main, KaTeX_AMS, sans-serif;
 }
 
+/* MathLive's roman glyphs set their own font style in static expressions. */
+.ML__latex .calculator-italic-symbol,
+.ML__latex .calculator-italic-symbol .ML__cmr {
+  font-style: italic;
+}
+
+.ML__latex .calculator-italic-symbol .ML__msubsup,
+.ML__latex .calculator-italic-symbol .ML__msubsup .ML__cmr {
+  font-style: normal;
+}
+
 /* The small radical must meet the overbar using MathLive's measured glyph. */
 .ML__latex .ML__sqrt-sign .ML__small-delim {
   font-family: KaTeX_Main;

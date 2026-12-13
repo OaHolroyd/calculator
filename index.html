@@ -48,7 +48,12 @@
         <div id="fixed-keypad" class="keypad fixed-keypad" role="group" aria-label="Fixed keypad"></div>
         <div id="panel-vars" class="variables-panel" role="tabpanel" aria-labelledby="tab-vars" hidden>
           <ul id="variable-list" class="variable-list" role="list"></ul>
-          <div class="variables-extra" aria-hidden="true"></div>
+          <section class="constants-panel" aria-label="Scientific constants">
+            <input type="search" id="constant-search" class="constant-search" aria-label="Search constants"
+              placeholder="Search constants" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <ul id="constant-list" class="constant-list" role="list"></ul>
+            <p id="no-constants" class="no-constants" role="status" hidden>No matching constants</p>
+          </section>
         </div>
       </div>
     </main>
@@ -67,6 +72,14 @@
           <span class="variable-value" aria-hidden="true"></span>
         </button>
         <button type="button" class="clear-variable">×</button>
+      </li>
+    </template>
+    <template id="constant-row">
+      <li>
+        <button type="button" class="key constant-choice">
+          <span class="constant-symbol" aria-hidden="true"></span>
+          <span class="constant-name"></span>
+        </button>
       </li>
     </template>
   </body>

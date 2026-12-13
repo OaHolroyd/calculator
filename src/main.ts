@@ -4,13 +4,14 @@ import {
 import {
   addHistoryEntry, loadCalculationHistory, saveCalculationHistory, type CalculationHistoryEntry,
 } from './calculation-history';
+import { configureConstantsPanel } from './constants-panel';
 import {
   cancelEvaluation, evaluateExpression,
   type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
 import { configureHistoryView } from './history-view';
 import { renderKeypad, type EnabledKeyLabel } from './keypad';
-import { configureMathDisplay, editExpression, observeResultOverflow, showResult } from './math-display';
+import { configureMathDisplay, editExpression, insertPlainMath, observeResultOverflow, showResult } from './math-display';
 import { formatMathNotation } from './math-notation';
 import { restoreTemplateExpression } from './math-templates';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
@@ -68,6 +69,7 @@ let evaluationRequest = 0;
 let submittedExpression: string | undefined;
 
 const returnToKeypad = renderKeypad(handleKey, openVariables);
+configureConstantsPanel(insertConstant);
 const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
 const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FACT"]')!;
 const decimalButton = document.querySelector<HTMLButtonElement>('[data-key="frac/decimal"]')!;
@@ -86,11 +88,11 @@ document.addEventListener('selectstart', preventNativeSelection);
 observeResultOverflow(result, useEngineeringForOverflow);
 
 /**
- * Prevent the browser from starting a native text selection on the calculator.
+ * Restrict native text selection to the constants search field.
  * @param event Native selection event from the page.
  */
 function preventNativeSelection(event: Event): void {
-  event.preventDefault();
+  if (!(event.target instanceof HTMLInputElement && event.target.type === 'search')) event.preventDefault();
 }
 
 /**
@@ -152,6 +154,19 @@ function openVariables(): void {
 function insertVariable(key: VariableKey): void {
   returnToKeypad();
   handleKey(key);
+}
+
+/**
+ * Return from the picker and insert a constant at the expression's saved selection.
+ * @param latex Symbol selected from the constants list.
+ */
+function insertConstant(latex: string): void {
+  const selection = expression.selection;
+  returnToKeypad();
+  submittedExpression = undefined;
+  expression.focus();
+  expression.selection = selection;
+  insertPlainMath(expression, latex);
 }
 
 /** Persist slot changes and dismiss evaluation choices based on old bindings. */

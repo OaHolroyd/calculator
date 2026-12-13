@@ -1,6 +1,6 @@
 import { convertLatexToMarkup } from "mathlive";
 import { variableKeys } from "./calculator-memory";
-import { reciprocalExponentLatex, unaryMinusLatex } from "./math-notation";
+import { reciprocalExponentLatex, styleVariableX, unaryMinusLatex } from "./math-notation";
 import "mathlive/static.css";
 
 const answerKeys = ["ENG", "<-", "frac/decimal", "FACT", "STO"] as const;
@@ -216,6 +216,7 @@ function createKey(
         letterShapeStyle: "upright",
       },
     );
+    styleVariableX(math);
     button.append(math);
   }
   button.disabled = keysRequiringAnswer.has(label);
