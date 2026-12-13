@@ -302,8 +302,9 @@ async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'
   } else if (key === 'frac/decimal') {
     operation = { operation: 'decimal', value: answer.value };
   } else {
-    const exponentShift = key === '<-' ? 3 : engineeringExponent === undefined ? 0 : -3;
-    operation = { operation: 'engineering', value: answer.value, exponent: engineeringExponent, exponentShift };
+    const exponent = engineeringExponent === undefined ? undefined
+      : engineeringExponent + (key === 'ENG' ? -3 : 3);
+    operation = { operation: 'engineering', value: answer.value, exponent };
   }
 
   const response = await runComputation(operation);

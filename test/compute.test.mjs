@@ -99,10 +99,8 @@ function answerFormats() {
   assert.deepEqual(compute({ operation: 'factorize', value: -12 }), { kind: 'formatted', latex: '-1\\times 2^{2}\\times 3' });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234 }),
     { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
-  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponentShift: 3 }),
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 6 }),
     { kind: 'formatted', latex: '0.001234\\times 10^{6}', exponent: 6 });
-  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 6, exponentShift: -3 }),
-    { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
     { kind: 'formatted', latex: '1234\\times 10^{0}', exponent: 0 });
 }
