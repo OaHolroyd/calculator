@@ -9,11 +9,12 @@
 :root {
   --calculator-typeface: "Inter";
   --calculator-font: var(--calculator-typeface), sans-serif;
+  --page-background: #101113;
   --highlight-background: #404040;
   --highlight-border: #8a8a8a;
   color-scheme: dark;
   color: #f5f5f5;
-  background: #101113;
+  background: var(--page-background);
   font-family: var(--calculator-font);
   -webkit-user-select: none;
   user-select: none;
@@ -32,6 +33,23 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
+}
+
+.status-bar-background {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  /* WebKit samples a full-width opaque fixed element at the top edge. */
+  .status-bar-background {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: max(12px, env(safe-area-inset-top, 0px));
+    background-color: var(--page-background);
+    pointer-events: none;
+  }
 }
 
 .calculator {
