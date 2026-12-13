@@ -63,6 +63,24 @@ async function workerLifecycle(context) {
   assert.deepEqual(await canceled, { kind: 'error', message: 'Calculation canceled' });
   assert.equal(instances[1].terminated, true);
 
+  for (const timeoutMs of [1000, 10000]) {
+    const limited = evaluateExpression(request, timeoutMs);
+    const active = instances.at(-1);
+    context.mock.timers.tick(timeoutMs - 100);
+    assert.equal(active.terminated, false);
+    context.mock.timers.tick(100);
+    assert.deepEqual(await limited, { kind: 'error', message: 'Calculation timed out' });
+    assert.equal(active.terminated, true);
+  }
+
+  const unlimited = evaluateExpression(request, null);
+  const active = instances.at(-1);
+  context.mock.timers.tick(100000);
+  assert.equal(active.terminated, false);
+  cancelEvaluation();
+  assert.deepEqual(await unlimited, { kind: 'error', message: 'Calculation canceled' });
+  assert.equal(active.terminated, true);
+
   /** Restore globals and remove any pending worker request after the test. */
   function restoreWorker() {
     cancelEvaluation();

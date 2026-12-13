@@ -1,8 +1,8 @@
 import { ComputeEngine, isFunction, isNumber, type Expression } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
+import { defaultSettings, type DisplayOptions } from './settings.ts';
 
-const displaySignificantDigits = 10;
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
 const displayOperations = new Set(['Add', 'Subtract', 'Negate', 'Multiply', 'Divide',
   'Rational', 'Power', 'Root', 'Sqrt', 'Square', 'Complex']);
@@ -100,8 +100,9 @@ function isDisplayNumber(value: MathJsonExpression): boolean {
  * @return Exact or approximate answer, unresolved variables, or an error.
  */
 export function compute(request: EvaluationRequest): EvaluationResponse {
+  engine.angularUnit = request.angleUnit ?? defaultSettings.angleUnit;
   if ('value' in request) return formatAnswer(request);
-  engine.angularUnit = request.angleUnit;
+  const display = request.display ?? defaultSettings;
   engine.pushScope();
   try {
     const bindings = { ...request.variables, Ans: request.previousAnswer };
@@ -109,12 +110,12 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
       if (value !== undefined) engine.assign(name, engine.expr(value));
     }
 
-    const response = evaluate(request.latex, request.operation === 'symbolic');
+    const response = evaluate(request.latex, request.operation === 'symbolic', display);
     if (request.operation !== 'calculate') return response;
     if (response.kind !== 'answer') return { kind: 'invalid-variable' };
     if (!request.finalAssignment) return response;
     engine.assign(request.finalAssignment.name, engine.expr(response.answer.value));
-    return evaluate(request.finalAssignment.latex, false);
+    return evaluate(request.finalAssignment.latex, false, display);
   } catch {
     return { kind: 'error', message: 'Could not complete the calculation' };
   } finally {
@@ -126,9 +127,10 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
  * Evaluate within the active expression scope.
  * @param latex Expression to evaluate.
  * @param symbolic Whether unresolved variables may remain in the result.
+ * @param display Presentation options for a numeric result.
  * @return Numeric or symbolic result, missing variables, or an error.
  */
-function evaluate(latex: string, symbolic: boolean): EvaluationResponse {
+function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): EvaluationResponse {
   if (!latex || latex.includes('\\placeholder')) {
     return { kind: 'error', message: 'Incomplete expression' };
   }
@@ -164,18 +166,20 @@ function evaluate(latex: string, symbolic: boolean): EvaluationResponse {
   const integer = exactDisplay && value.isInteger === true;
   const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
     engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
-  const formatted = value.toLatex({
-    digitGroupSeparator: '',
-    digits: exactDisplay ? 'max' : { significant: displaySignificantDigits },
-  });
-  const display = approximation ? `\\approx ${formatted}` : formatted;
+  const formatted = formatValue(value, display);
   return { kind: 'answer', answer: {
-    value: serialized, latex: display,
+    ...formatted,
+    value: serialized,
+    latex: approximation ? `\\approx ${formatted.latex}` : formatted.latex,
+    approximate: approximation,
     canApproximate: exactDisplay && !integer && !wholeComplex,
     canFactorize: integer && (value.re > 1 || value.re < -1),
     canUseEngineering: value.type.matches('real'),
   } };
 }
+
+/** A displayed number and the current exponent when it supports engineering shifts. */
+type FormattedValue = { latex: string; exponent?: number };
 
 /**
  * Format an existing numeric answer without altering its stored value.
@@ -186,27 +190,70 @@ function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpre
   try {
     const value = engine.expr(request.value);
     if (request.operation === 'factorize') return factorize(value);
-
-    const numeric = value.N();
-    if (!numeric.isNumber || numeric.isFinite !== true) return { kind: 'error', message: 'Math error' };
-    if (request.operation === 'decimal') {
-      return { kind: 'formatted', latex: numeric.toLatex({
-        digitGroupSeparator: '', digits: { significant: displaySignificantDigits },
-      }) };
+    const display = request.display ?? defaultSettings;
+    if (request.operation === 'engineering' && !value.type.matches('real')) {
+      return { kind: 'error', message: 'Engineering notation needs a real answer' };
     }
-    if (!numeric.type.matches('real')) return { kind: 'error', message: 'Engineering notation needs a real answer' };
-
-    const serialized = numeric.json;
-    const decimal = (typeof serialized === 'object' && 'num' in serialized
-      ? engine.bignum(serialized.num) : engine.bignum(numeric.re)).toPrecision(displaySignificantDigits);
-    const digits = decimal.significand.toString().replace('-', '').length;
-    const exponent = request.exponent ?? (decimal.isZero() ? 0 : 3 * Math.floor((decimal.exponent + digits - 1) / 3));
-    const coefficient = engine.bignum(`${decimal.significand}e${decimal.exponent - exponent}`);
-    const latex = `${coefficient.toFixed(Math.max(0, -coefficient.exponent))}\\times 10^{${exponent}}`;
-    return { kind: 'formatted', latex, exponent };
+    const displayMode = request.operation === 'display' ? display.displayMode
+      : request.operation === 'decimal' ? 'dec' : 'eng';
+    const formatted = formatValue(value, { ...display, displayMode }, request.exponent);
+    return { kind: 'formatted', ...formatted, latex: request.approximate ? `\\approx ${formatted.latex}` : formatted.latex };
   } catch {
     return { kind: 'error', message: 'Could not format the answer' };
   }
+}
+
+/**
+ * Format a numeric answer in the selected notation and complex form.
+ * @param value Numeric answer before display rounding.
+ * @param display Presentation options for the result.
+ * @param exponent Explicit engineering exponent for a real answer shift.
+ * @return Formatted LaTeX and the engineering exponent for a real answer.
+ */
+function formatValue(value: Expression, display: DisplayOptions, exponent?: number): FormattedValue {
+  if (value.type.matches('real') ||
+    (display.complexFormat === 'rect' && (display.displayMode === 'frac' || display.displayMode === 'dec'))) {
+    return formatNumber(value, display, exponent);
+  }
+  if (display.complexFormat === 'polar') {
+    const magnitude = engine.expr(['Abs', value]).evaluate();
+    const angle = engine.expr(['Arg', value]).evaluate();
+    return { latex: `${formatNumber(magnitude, display).latex}\\angle ${formatNumber(angle, display).latex}` };
+  }
+
+  const real = engine.expr(['Re', value]).evaluate();
+  const imaginary = engine.expr(['Im', value]).evaluate();
+  const realLatex = real.json === 0 ? '' : formatNumber(real, display).latex;
+  const sign = imaginary.isNegative ? '-' : realLatex ? '+' : '';
+  const magnitude = engine.expr(['Abs', imaginary]).evaluate();
+  return { latex: `${realLatex}${sign}${formatNumber(magnitude, display).latex}\\imaginaryI` };
+}
+
+/**
+ * Write an exact answer, rounded decimal, or coefficient and power of ten.
+ * @param value A number or a real component of a complex number.
+ * @param display Notation and significant digits for approximate values.
+ * @param exponent Explicit exponent when shifting engineering notation.
+ * @return Formatted LaTeX and the exponent for engineering notation.
+ */
+function formatNumber(value: Expression, display: DisplayOptions, exponent?: number): FormattedValue {
+  const { displayMode, precision } = display;
+  const exact = displayMode === 'frac' && isDisplayNumber(value.json) && (!isNumber(value) || value.isExact);
+  const numeric = exact ? value : value.N();
+  if (!numeric.isNumber || numeric.isFinite !== true) throw new Error('Cannot format a non-finite result');
+  if (displayMode === 'frac' || displayMode === 'dec') {
+    return { latex: numeric.toLatex({ digitGroupSeparator: '', digits: exact ? 'max' : { significant: precision } }) };
+  }
+
+  const serialized = numeric.json;
+  const decimal = (typeof serialized === 'object' && 'num' in serialized
+    ? engine.bignum(serialized.num) : engine.bignum(numeric.re)).toPrecision(precision);
+  const digits = decimal.significand.toString().replace('-', '').length;
+  const power = decimal.isZero() ? 0 : decimal.exponent + digits - 1;
+  const scale = exponent ?? (displayMode === 'eng' ? 3 * Math.floor(power / 3) : power);
+  const coefficient = engine.bignum(`${decimal.significand}e${decimal.exponent - scale}`);
+  const latex = `${coefficient.toFixed(Math.max(0, -coefficient.exponent))}\\times 10^{${scale}}`;
+  return displayMode === 'eng' ? { latex, exponent: scale } : { latex };
 }
 
 /**
