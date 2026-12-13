@@ -73,10 +73,6 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-.settings button + button {
-  border-inline-start: 1px solid #303236;
-}
-
 .display {
   --expression-min-height: 2.875rem;
   --result-min-height: 2.375rem;
