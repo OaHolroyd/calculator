@@ -165,6 +165,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   expression.smartFence = true;
   expression.letterShapeStyle = 'upright';
   expression.menuItems = [];
+  result.menuItems = [];
   expression.onInsertStyle = mathFont;
   expression.onScrollIntoView = preservePageScroll;
   configureTemplateEditing(expression);
@@ -234,6 +235,9 @@ export function insertPlainMath(expression: MathfieldElement, latex: string): vo
  * @param latex Evaluation result to display.
  */
 export function showResult(result: MathfieldElement, latex?: string): void {
+  if (latex === undefined) delete result.dataset.answerLatex;
+  else result.dataset.answerLatex = latex;
+  result.tabIndex = latex === undefined ? -1 : 0;
   result.setValue(latex === undefined ? '' : `\\mathsf{${formatMathNotation(latex)}}`, {
     silenceNotifications: true,
   });

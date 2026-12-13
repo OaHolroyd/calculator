@@ -1,3 +1,4 @@
+import { configureAnswerCopy } from './answer-copy';
 import {
   getVariableBindings, isVariableKey, loadCalculatorMemory, saveCalculatorMemory, type StoredValue, type VariableKey,
 } from './calculator-memory';
@@ -67,6 +68,7 @@ let calculation: PendingCalculation | undefined;
 let solveGuess: SavedExpression | undefined;
 let evaluationRequest = 0;
 let submittedExpression: string | undefined;
+let copyFeedback: { previousMessage: string; previousError: boolean; timer: number } | undefined;
 
 const returnToKeypad = renderKeypad(handleKey, openVariables);
 configureConstantsPanel(insertConstant);
@@ -86,6 +88,7 @@ evalChoice.addEventListener('click', evaluateSymbolically);
 solveChoice.addEventListener('click', solveSubmittedEquation);
 document.addEventListener('selectstart', preventNativeSelection);
 observeResultOverflow(result, useEngineeringForOverflow);
+configureAnswerCopy(result, showCopyFeedback);
 
 /**
  * Restrict native text selection to the constants search field.
@@ -181,8 +184,26 @@ function saveVariableChanges(): void {
  * @param error Whether this message reports an error.
  */
 function setAnswerStatus(message: string, error = false): void {
+  window.clearTimeout(copyFeedback?.timer);
+  copyFeedback = undefined;
   answerStatus.toggleAttribute('data-error', error);
   answerStatus.textContent = message;
+}
+
+/**
+ * Show brief clipboard feedback and restore any previous calculator message after it.
+ * @param copied Whether the browser accepted the clipboard write.
+ */
+function showCopyFeedback(copied: boolean): void {
+  const previousMessage = copyFeedback?.previousMessage ?? answerStatus.textContent ?? '';
+  const previousError = copyFeedback?.previousError ?? answerStatus.hasAttribute('data-error');
+  setAnswerStatus(copied ? 'Copied' : 'Could not copy');
+  copyFeedback = { previousMessage, previousError, timer: window.setTimeout(restoreStatus, 1200) };
+
+  /** Restore the message that preceded the clipboard feedback. */
+  function restoreStatus(): void {
+    setAnswerStatus(previousMessage, previousError);
+  }
 }
 
 /** Exit answer storage and clear its prompt. */
