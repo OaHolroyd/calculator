@@ -5,7 +5,7 @@ import { configureTemplateEditing, insertTemplate } from './math-templates';
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
 /** Keypad actions handled by the MathLive editor. */
-export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO'>;
+export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'ENG' | '<-' | 'frac/decimal'>;
 
 const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   '0': '0',

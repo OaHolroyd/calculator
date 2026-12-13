@@ -8,19 +8,31 @@ export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>
 
 /** Input and bindings for a calculation submitted to the worker. */
 export type EvaluationRequest = {
+  operation: 'evaluate';
   latex: string;
   angleUnit: AngleUnit;
   previousAnswer: MathJsonExpression;
   variables: VariableValues;
+} | {
+  operation: 'decimal' | 'factorize' | 'engineering';
+  value: MathJsonExpression;
+  exponent?: number;
 };
 
 /** A reusable value and its default display form. */
-export type Answer = { value: MathJsonExpression; latex: string };
+export type Answer = {
+  value: MathJsonExpression;
+  latex: string;
+  canApproximate: boolean;
+  canFactorize: boolean;
+  canUseEngineering: boolean;
+};
 
 /** A calculation result, a request for variable values, or a displayable error. */
 export type EvaluationResponse =
   | { kind: 'answer'; answer: Answer }
   | { kind: 'variables'; names: readonly string[] }
+  | { kind: 'formatted'; latex: string; exponent?: number }
   | { kind: 'error'; message: string };
 
 const calculationTimeoutMs = 5000;

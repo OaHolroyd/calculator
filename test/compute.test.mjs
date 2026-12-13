@@ -9,7 +9,7 @@ import { compute } from '../src/compute.ts';
  * @return {object} The calculation response.
  */
 function calculate(latex, options = {}) {
-  return compute({ latex, angleUnit: 'rad', previousAnswer: 0, variables: {}, ...options });
+  return compute({ operation: 'evaluate', latex, angleUnit: 'rad', previousAnswer: 0, variables: {}, ...options });
 }
 
 /**
@@ -28,6 +28,7 @@ test('evaluates exact numbers and formats approximations', exactNumbers);
 test('applies angle units and calculator function conventions', scientificFunctions);
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
 test('tries exact calculus before displaying a single numerical estimate', calculus);
+test('formats an answer without changing its underlying value', answerFormats);
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */
 function exactNumbers() {
@@ -77,4 +78,22 @@ function calculus() {
   expectAnswer('\\prod_{x=1}^{4}{x}', '24');
   expectAnswer('\\lim_{x\\to0}{\\frac{\\sin(x)}{x}}', '1');
   assert.deepEqual(calculate('\\int_{0}^{1}{1/x}\\,\\mathrm{d}x'), { kind: 'error', message: 'Math error' });
+}
+
+/** Verify answer display conversions and which answers can use them. */
+function answerFormats() {
+  const fraction = calculate('9\\div6').answer;
+  assert.equal(fraction.canApproximate, true);
+  assert.deepEqual(compute({ operation: 'decimal', value: fraction.value }), { kind: 'formatted', latex: '1.5' });
+  assert.deepEqual(fraction.value, ['Rational', 3, 2]);
+  assert.equal(calculate('1').answer.canApproximate, false);
+  assert.equal(calculate('1+i').answer.canApproximate, false);
+  assert.equal(calculate('1+i').answer.canUseEngineering, false);
+  assert.equal(calculate('\\sin(1)').answer.canApproximate, false);
+  for (const latex of ['-1', '0', '1']) assert.equal(calculate(latex).answer.canFactorize, false);
+  assert.deepEqual(compute({ operation: 'factorize', value: -12 }), { kind: 'formatted', latex: '-1\\times 2^{2}\\times 3' });
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234 }),
+    { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
+    { kind: 'formatted', latex: '1234\\times 10^{0}', exponent: 0 });
 }

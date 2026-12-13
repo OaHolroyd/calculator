@@ -100,6 +100,7 @@ function isDisplayNumber(value: MathJsonExpression): boolean {
  * @return Exact or approximate answer, unresolved variables, or an error.
  */
 export function compute(request: EvaluationRequest): EvaluationResponse {
+  if (request.operation !== 'evaluate') return formatAnswer(request);
   engine.angularUnit = request.angleUnit;
   engine.pushScope();
   try {
@@ -122,7 +123,7 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
     if (expression.has(calculusOperations) && !isDisplayNumber(exact.json)) {
       exact = exact.simplify();
     }
-    const useExact = exact.isNumber && isDisplayNumber(exact.json);
+    const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
     const evaluated = useExact ? exact : exact.N();
     const estimated = isFunction(evaluated, 'Measurement');
     const value = estimated ? evaluated.op1 : evaluated;
@@ -131,16 +132,91 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
     }
 
     const approximation = estimated || (!useExact && expression.has('Integrate'));
+    const exactDisplay = useExact && (!isNumber(value) || value.isExact);
+    const serialized = value.json;
+    const integer = exactDisplay && value.isInteger === true;
+    const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
+      engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
     const formatted = value.toLatex({
       digitGroupSeparator: '',
-      digits: useExact && (!isNumber(value) || value.isExact)
-        ? 'max' : { significant: displaySignificantDigits },
+      digits: exactDisplay ? 'max' : { significant: displaySignificantDigits },
     });
     const latex = approximation ? `\\approx ${formatted}` : formatted;
-    return { kind: 'answer', answer: { value: value.json, latex } };
+    return { kind: 'answer', answer: {
+      value: serialized, latex,
+      canApproximate: exactDisplay && !integer && !wholeComplex,
+      canFactorize: integer && (value.re > 1 || value.re < -1),
+      canUseEngineering: value.type.matches('real'),
+    } };
   } catch {
     return { kind: 'error', message: 'Could not complete the calculation' };
   } finally {
     engine.popScope();
   }
+}
+
+/**
+ * Format an existing numeric answer without altering its stored value.
+ * @param request Display operation and original answer value.
+ * @return Formatted LaTeX or an error when the operation does not apply.
+ */
+function formatAnswer(request: Exclude<EvaluationRequest, { operation: 'evaluate' }>): EvaluationResponse {
+  try {
+    const value = engine.expr(request.value);
+    if (request.operation === 'factorize') return factorize(value);
+
+    const numeric = value.N();
+    if (!numeric.isNumber || numeric.isFinite !== true) return { kind: 'error', message: 'Math error' };
+    if (request.operation === 'decimal') {
+      return { kind: 'formatted', latex: numeric.toLatex({
+        digitGroupSeparator: '', digits: { significant: displaySignificantDigits },
+      }) };
+    }
+    if (!numeric.type.matches('real')) return { kind: 'error', message: 'Engineering notation needs a real answer' };
+
+    const serialized = numeric.json;
+    const decimal = (typeof serialized === 'object' && 'num' in serialized
+      ? engine.bignum(serialized.num) : engine.bignum(numeric.re)).toPrecision(displaySignificantDigits);
+    const digits = decimal.significand.toString().replace('-', '').length;
+    const exponent = request.exponent ?? (decimal.isZero() ? 0 : 3 * Math.floor((decimal.exponent + digits - 1) / 3));
+    const coefficient = engine.bignum(`${decimal.significand}e${decimal.exponent - exponent}`);
+    const latex = `${coefficient.toFixed(Math.max(0, -coefficient.exponent))}\\times 10^{${exponent}}`;
+    return { kind: 'formatted', latex, exponent };
+  } catch {
+    return { kind: 'error', message: 'Could not format the answer' };
+  }
+}
+
+/**
+ * Write an integer as a product of prime powers with its sign retained.
+ * @param value Original integer answer.
+ * @return Prime factorization or a displayable error.
+ */
+function factorize(value: Expression): EvaluationResponse {
+  if (value.isInteger !== true || (!isNumber(value) || !value.isExact)) {
+    return { kind: 'error', message: 'Factorization needs an exact integer' };
+  }
+  const integer = integerValue(value);
+  const magnitude = integer < 0n ? -integer : integer;
+  if (magnitude <= 1n) return { kind: 'error', message: 'Factorization needs an integer greater than 1 in magnitude' };
+
+  const factors = engine.expr(['PrimeFactors', engine.number(magnitude)]).evaluate();
+  if (!isFunction(factors, 'List') || !factors.isValid || factors.ops.length === 0) {
+    return { kind: 'error', message: 'Could not factor the answer' };
+  }
+  const terms = integer < 0n ? ['-1'] : [];
+  let remainder = magnitude;
+  for (const factor of factors.ops) {
+    const divisor = integerValue(factor);
+    if (divisor <= 1n) return { kind: 'error', message: 'Could not factor the answer' };
+    let count = 0;
+    while (remainder % divisor === 0n) {
+      remainder /= divisor;
+      count++;
+    }
+    const prime = factor.toLatex({ digitGroupSeparator: '', digits: 'max' });
+    if (count > 0) terms.push(count === 1 ? prime : `${prime}^{${count}}`);
+  }
+  if (remainder !== 1n) return { kind: 'error', message: 'Could not factor the answer' };
+  return { kind: 'formatted', latex: terms.join('\\times ') };
 }

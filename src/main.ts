@@ -1,6 +1,6 @@
 import {
   cancelEvaluation, evaluateExpression,
-  type AngleUnit, type Answer, type VariableValues,
+  type AngleUnit, type Answer, type EvaluationRequest,
 } from './evaluator';
 import { isVariableKey, renderKeypad, type EnabledKeyLabel, type VariableKey } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
@@ -23,6 +23,9 @@ const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
 const storedVariables: Partial<Record<VariableKey, Answer['value']>> = {};
 let angleUnit: AngleUnit = 'rad';
 let previousAnswer: Answer['value'] = 0;
+let displayedAnswer: Answer | undefined;
+let engineeringExponent: number | undefined;
+let showingDecimal = false;
 let pendingStore: Answer['value'] | undefined;
 let offer: { latex: string; unknowns: readonly string[] } | undefined;
 let calculation: PendingCalculation | undefined;
@@ -32,6 +35,9 @@ let submittedExpression: string | undefined;
 renderKeypad(handleKey);
 const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
 const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FACT"]')!;
+const decimalButton = document.querySelector<HTMLButtonElement>('[data-key="frac/decimal"]')!;
+const engineeringButton = document.querySelector<HTMLButtonElement>('[data-key="ENG"]')!;
+const exponentButton = document.querySelector<HTMLButtonElement>('[data-key="<-"]')!;
 const advancedTab = document.querySelector<HTMLButtonElement>('#tab-advanced')!;
 storeButton.setAttribute('aria-pressed', 'false');
 expression.addEventListener('keydown', prepareKeyboardEntry, { capture: true });
@@ -76,8 +82,8 @@ function handleKey(key: EnabledKeyLabel): void {
       answerStatus.textContent = 'Choose A–F to store';
       advancedTab.click();
     }
-  } else if (key === 'FACT') {
-    return;
+  } else if (key === 'FACT' || key === 'ENG' || key === '<-' || key === 'frac/decimal') {
+    void formatDisplayedAnswer(key);
   } else if (key === 'AC' && calculation) {
     restoreCalculation();
   } else {
@@ -161,10 +167,11 @@ async function submitExpression(): Promise<void> {
   const request = ++evaluationRequest;
   submittedExpression = expression.value;
   hideEvaluationChoices();
+  clearResult();
   answerStatus.textContent = '';
   const checkingTimer = window.setTimeout(showCheckingStatus, 300);
   try {
-    const response = await evaluateExpression({ latex, angleUnit, previousAnswer, variables: storedVariables });
+    const response = await evaluateExpression({ operation: 'evaluate', latex, angleUnit, previousAnswer, variables: storedVariables });
     if (request !== evaluationRequest || latex !== expression.getValue('latex-unstyled').trim()) return;
     answerStatus.textContent = '';
     if (response.kind === 'answer') {
@@ -175,7 +182,7 @@ async function submitExpression(): Promise<void> {
       if (response.kind === 'variables') {
         offer = { latex, unknowns: response.names };
         choices.hidden = false;
-      } else {
+      } else if (response.kind === 'error') {
         answerStatus.textContent = response.message;
       }
     }
@@ -195,15 +202,71 @@ async function submitExpression(): Promise<void> {
  */
 function showAnswer(answer: Answer): void {
   previousAnswer = answer.value;
+  displayedAnswer = answer;
+  engineeringExponent = undefined;
+  showingDecimal = false;
   submittedExpression = expression.value;
   showResult(result, answer.latex);
+  updateAnswerKeys();
 }
 
 /** Clear the displayed result while retaining the previous answer. */
 function clearResult(): void {
+  displayedAnswer = undefined;
+  engineeringExponent = undefined;
+  showingDecimal = false;
   if (result.value) showResult(result);
-  storeButton.disabled = true;
-  factorizeButton.disabled = true;
+  updateAnswerKeys();
+}
+
+/** Enable answer controls according to the available value and its current display form. */
+function updateAnswerKeys(): void {
+  storeButton.disabled = !displayedAnswer;
+  factorizeButton.disabled = !displayedAnswer?.canFactorize;
+  decimalButton.disabled = !displayedAnswer?.canApproximate;
+  engineeringButton.disabled = !displayedAnswer?.canUseEngineering;
+  exponentButton.disabled = engineeringExponent === undefined;
+}
+
+/**
+ * Switch the answer display without changing the underlying value.
+ * @param key Answer formatting control that was pressed.
+ */
+async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): Promise<void> {
+  const answer = displayedAnswer;
+  if (!answer) return;
+  const request = ++evaluationRequest;
+  answerStatus.textContent = '';
+  if (key === 'frac/decimal' && showingDecimal) {
+    cancelEvaluation();
+    showingDecimal = false;
+    engineeringExponent = undefined;
+    showResult(result, answer.latex);
+    updateAnswerKeys();
+    return;
+  }
+
+  let operation: EvaluationRequest;
+  if (key === 'FACT') {
+    operation = { operation: 'factorize', value: answer.value };
+  } else if (key === 'frac/decimal') {
+    operation = { operation: 'decimal', value: answer.value };
+  } else {
+    const exponent = engineeringExponent === undefined ? undefined
+      : engineeringExponent + (key === 'ENG' ? -3 : 3);
+    operation = { operation: 'engineering', value: answer.value, exponent };
+  }
+
+  const response = await evaluateExpression(operation);
+  if (request !== evaluationRequest || answer !== displayedAnswer) return;
+  if (response.kind === 'formatted') {
+    engineeringExponent = response.exponent;
+    showingDecimal = key === 'frac/decimal';
+    showResult(result, response.latex);
+    updateAnswerKeys();
+  } else if (response.kind === 'error') {
+    answerStatus.textContent = response.message;
+  }
 }
 
 /** Dismiss the evaluation choice when the expression changes or a mode is selected. */
@@ -247,7 +310,7 @@ async function acceptVariableValue(latex: string): Promise<void> {
   const name = current.unknowns[current.index];
   const request = ++evaluationRequest;
   const response = await evaluateExpression({
-    latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
+    operation: 'evaluate', latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
   });
   if (request !== evaluationRequest || current !== calculation ||
       latex !== expression.getValue('latex-unstyled').trim()) return;
@@ -264,7 +327,7 @@ async function acceptVariableValue(latex: string): Promise<void> {
   }
   restoreCalculation();
   const outcome = await evaluateExpression({
-    latex: current.latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
+    operation: 'evaluate', latex: current.latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
   });
   if (request !== evaluationRequest) return;
   if (outcome.kind === 'answer') showAnswer(outcome.answer);
