@@ -1,5 +1,5 @@
 import {
-  getVariableBindings, isVariableKey, loadCalculatorMemory, saveCalculatorMemory, type StoredValue,
+  getVariableBindings, isVariableKey, loadCalculatorMemory, saveCalculatorMemory, type StoredValue, type VariableKey,
 } from './calculator-memory';
 import {
   addHistoryEntry, loadCalculationHistory, saveCalculationHistory, type CalculationHistoryEntry,
@@ -15,7 +15,7 @@ import { formatMathNotation } from './math-notation';
 import { restoreTemplateExpression } from './math-templates';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
 import type { DisplayOptions, CalculatorSettings } from './settings';
-import { configureVariablesDialog } from './variables-dialog';
+import { configureVariablesPanel } from './variables-panel';
 import './style.css';
 
 /** Input saved while the editor temporarily collects a value. */
@@ -53,7 +53,7 @@ const solveChoice = document.querySelector<HTMLButtonElement>('#choose-solv')!;
 const memory = loadCalculatorMemory();
 const history = loadCalculationHistory();
 const historyView = configureHistoryView(history, recallExpression, clearHistory);
-const variablesDialog = configureVariablesDialog(memory, handleKey, saveVariableChanges);
+const refreshVariables = configureVariablesPanel(memory, insertVariable, saveVariableChanges);
 let settings = configureSettingsBar(applySettings);
 let displayedAnswer: Answer | undefined;
 let currentHistoryEntry: CalculationHistoryEntry | undefined;
@@ -67,7 +67,7 @@ let solveGuess: SavedExpression | undefined;
 let evaluationRequest = 0;
 let submittedExpression: string | undefined;
 
-renderKeypad(handleKey);
+const returnToKeypad = renderKeypad(handleKey, openVariables);
 const storeButton = document.querySelector<HTMLButtonElement>('[data-key="STO"]')!;
 const factorizeButton = document.querySelector<HTMLButtonElement>('[data-key="FACT"]')!;
 const decimalButton = document.querySelector<HTMLButtonElement>('[data-key="frac/decimal"]')!;
@@ -110,9 +110,7 @@ function handleKey(key: EnabledKeyLabel): void {
     if (key === 'STO') return;
   }
 
-  if (key === 'VARS') {
-    variablesDialog.open();
-  } else if (key === '=') {
+  if (key === '=') {
     expression.focus();
     void submitExpression();
   } else if (key === 'STO') {
@@ -139,6 +137,21 @@ function handleKey(key: EnabledKeyLabel): void {
     editExpression(expression, key);
     if (key === 'AC') handleExpressionInput();
   }
+}
+
+/** Show the current slots after dismissing any active STO prompt. */
+function openVariables(): void {
+  if (pendingStore !== undefined) finishStore();
+  refreshVariables();
+}
+
+/**
+ * Return to the previous keypad and insert the selected variable reference.
+ * @param key Slot name to insert.
+ */
+function insertVariable(key: VariableKey): void {
+  returnToKeypad();
+  handleKey(key);
 }
 
 /** Persist slot changes and dismiss evaluation choices based on old bindings. */
@@ -339,7 +352,6 @@ function publishResult(response: EvaluationResponse, latex: string, display: Dis
 function showAnswer(answer: Answer, display: DisplayOptions): void {
   memory.ans = { value: answer.value, exactLatex: answer.exactLatex };
   saveCalculatorMemory(memory);
-  variablesDialog.refresh();
   displayedAnswer = answer;
   answerMode = settings.displayMode;
   updateAnswerKeys();
