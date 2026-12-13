@@ -17,20 +17,18 @@ const scientificRows = {
     ["x²", "x³", "x⁻¹", "10ˣ", "eˣ", "×10ⁿ"],
     ["√", "∛", "ⁿ√", "log", "ln", "logₐ"],
     ["x/y", "^", "x", "e", "π", "i"],
-  ],
-  Trig: [
     ["sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹"],
-    ["sinh", "cosh", "tanh", "sinh⁻¹", "cosh⁻¹", "tanh⁻¹"],
-    ["°", "atan2", "sinc", "∠", "arg", "conj"],
   ],
   Number: [
     ["mod", "gcd", "lcm", "floor", "ceil", "round"],
     ["min", "max", "sign", "rand", "randInt", "%"],
-    ["nPr", "nCr", "|x|", "x!", "Re", "Im"],
+    ["nPr", "nCr", "|x|", "x!"],
+    ["Re", "Im", "arg", "conj", "∠", "°"],
   ],
   Advanced: [
     ["∫", "d/dx", "∑", "∏", "lim", "relation"],
-    ["Γ", "erf", "erfc", "VARS"],
+    ["sinh", "cosh", "tanh", "sinh⁻¹", "cosh⁻¹", "tanh⁻¹"],
+    ["atan2", "sinc", "Γ", "erf", "erfc", "VARS"],
     variableKeys,
   ],
 } as const;
