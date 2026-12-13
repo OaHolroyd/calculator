@@ -1,11 +1,15 @@
 import {
+  getVariableBindings, isVariableKey, loadCalculatorMemory, saveCalculatorMemory, type StoredValue,
+} from './calculator-memory';
+import {
   cancelEvaluation, evaluateExpression,
   type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
-import { isVariableKey, renderKeypad, type EnabledKeyLabel, type VariableKey } from './keypad';
+import { renderKeypad, type EnabledKeyLabel } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
 import type { DisplayOptions, CalculatorSettings } from './settings';
+import { configureVariablesDialog } from './variables-dialog';
 import './style.css';
 
 /** Expression saved while CALC collects values from the keypad. */
@@ -28,13 +32,13 @@ const answerContinuations = new Set([
 const { expression, result } = configureMathDisplay();
 const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
 const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
-const storedVariables: Partial<Record<VariableKey, Answer['value']>> = {};
+const memory = loadCalculatorMemory();
+const variablesDialog = configureVariablesDialog(memory, handleKey, saveVariableChanges);
 let settings = configureSettingsBar(applySettings);
-let previousAnswer: Answer['value'] = 0;
 let displayedAnswer: Answer | undefined;
 let engineeringExponent: number | undefined;
 let answerMode: AnswerMode = settings.displayMode;
-let pendingStore: Answer['value'] | undefined;
+let pendingStore: StoredValue | undefined;
 let offer: { latex: string; unknowns: readonly string[] } | undefined;
 let calculation: PendingCalculation | undefined;
 let evaluationRequest = 0;
@@ -71,7 +75,8 @@ function preventNativeSelection(event: Event): void {
 function handleKey(key: EnabledKeyLabel): void {
   if (pendingStore !== undefined) {
     if (isVariableKey(key)) {
-      storedVariables[key] = pendingStore;
+      memory.variables[key] = pendingStore;
+      saveVariableChanges();
       finishStore();
       setAnswerStatus(`Stored in ${key}`);
       return;
@@ -80,12 +85,14 @@ function handleKey(key: EnabledKeyLabel): void {
     if (key === 'STO') return;
   }
 
-  if (key === '=') {
+  if (key === 'VARS') {
+    variablesDialog.open();
+  } else if (key === '=') {
     expression.focus();
     void submitExpression();
   } else if (key === 'STO') {
-    if (!storeButton.disabled) {
-      pendingStore = previousAnswer;
+    if (!storeButton.disabled && memory.ans) {
+      pendingStore = memory.ans;
       storeButton.setAttribute('aria-pressed', 'true');
       setAnswerStatus('Choose A–F to store');
       advancedTab.click();
@@ -102,6 +109,12 @@ function handleKey(key: EnabledKeyLabel): void {
     editExpression(expression, key);
     if (key === 'AC') handleExpressionInput();
   }
+}
+
+/** Persist slot changes and dismiss evaluation choices based on old bindings. */
+function saveVariableChanges(): void {
+  saveCalculatorMemory(memory);
+  hideEvaluationChoices();
 }
 
 /**
@@ -199,7 +212,8 @@ async function submitExpression(): Promise<void> {
   clearResult();
   const display = settings;
   const response = await runComputation({
-    operation: 'evaluate', latex, angleUnit: settings.angleUnit, display, previousAnswer, variables: storedVariables,
+    operation: 'evaluate', latex, angleUnit: settings.angleUnit, display,
+    previousAnswer: memory.ans?.value ?? 0, variables: getVariableBindings(memory),
   });
   if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex, display);
 }
@@ -259,7 +273,9 @@ function publishResult(response: EvaluationResponse, latex: string, display: Dis
  * @param display Preferences used to format the answer.
  */
 function showAnswer(answer: Answer, display: DisplayOptions): void {
-  previousAnswer = answer.value;
+  memory.ans = { value: answer.value, exactLatex: answer.exactLatex };
+  saveCalculatorMemory(memory);
+  variablesDialog.refresh();
   displayedAnswer = answer;
   answerMode = settings.displayMode;
   updateAnswerKeys();
@@ -349,7 +365,8 @@ async function evaluateSymbolically(): Promise<void> {
   submittedExpression = expression.value;
   const display = settings;
   const response = await runComputation({
-    operation: 'symbolic', latex, angleUnit: settings.angleUnit, display, previousAnswer, variables: storedVariables,
+    operation: 'symbolic', latex, angleUnit: settings.angleUnit, display,
+    previousAnswer: memory.ans?.value ?? 0, variables: getVariableBindings(memory),
   });
   if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex, display);
 }
@@ -387,8 +404,8 @@ async function acceptVariableValue(latex: string): Promise<void> {
   submittedExpression = expression.value;
   const display = settings;
   const response = await runComputation({
-    operation: 'calculate', latex, angleUnit: settings.angleUnit, display, previousAnswer,
-    variables: { ...storedVariables, ...current.values },
+    operation: 'calculate', latex, angleUnit: settings.angleUnit, display, previousAnswer: memory.ans?.value ?? 0,
+    variables: { ...getVariableBindings(memory), ...current.values },
     finalAssignment: last ? { name, latex: current.latex } : undefined,
   });
   if (!response || current !== calculation || latex !== expression.getValue('latex-unstyled').trim()) return;

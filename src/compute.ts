@@ -1,12 +1,10 @@
 import { ComputeEngine, isFunction, isNumber, type Expression } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
+import { isDisplayNumber } from './numeric-value.ts';
 import { defaultSettings, type DisplayOptions } from './settings.ts';
 
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
-const displayOperations = new Set(['Add', 'Subtract', 'Negate', 'Multiply', 'Divide',
-  'Rational', 'Power', 'Root', 'Sqrt', 'Square', 'Complex']);
-const displayConstants = new Set(['Pi', 'ExponentialE', 'ImaginaryUnit']);
 const calculusOperations = ['Integrate', 'EvaluateAt', 'D', 'Derivative', 'Sum', 'Product', 'Limit'];
 
 engine.latexSyntax?.addEntries?.([
@@ -77,21 +75,6 @@ function integerValue(value: Expression): bigint {
     return engine.bignum(serialized.num).toBigInt();
   }
   return BigInt(value.re);
-}
-
-/**
- * Identify closed numerical forms suitable for direct display.
- * @param value Serialized expression.
- * @return Whether it contains only numeric literals, supported constants, and arithmetic.
- */
-function isDisplayNumber(value: MathJsonExpression): boolean {
-  if (typeof value === 'string') return displayConstants.has(value);
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) {
-    return typeof value[0] === 'string' && displayOperations.has(value[0]) &&
-      value.slice(1).every(isDisplayNumber);
-  }
-  return 'num' in value;
 }
 
 /**
@@ -167,10 +150,14 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
   const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
     engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
   const formatted = formatValue(value, display);
+  const exactLatex = display.displayMode === 'frac' && display.complexFormat === 'rect' ? formatted.latex
+    : formatValue(value, { ...display, displayMode: 'frac', complexFormat: 'rect' }).latex;
+  const approximationPrefix = approximation ? '\\approx ' : '';
   return { kind: 'answer', answer: {
     ...formatted,
     value: serialized,
-    latex: approximation ? `\\approx ${formatted.latex}` : formatted.latex,
+    latex: approximationPrefix + formatted.latex,
+    exactLatex: approximationPrefix + exactLatex,
     approximate: approximation,
     canApproximate: exactDisplay && !integer && !wholeComplex,
     canFactorize: integer && (value.re > 1 || value.re < -1),

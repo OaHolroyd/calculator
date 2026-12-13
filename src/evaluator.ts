@@ -27,6 +27,7 @@ export type EvaluationRequest = { display?: DisplayOptions } & ({
 export type Answer = {
   value: MathJsonExpression;
   latex: string;
+  exactLatex: string;
   exponent?: number;
   approximate: boolean;
   canApproximate: boolean;

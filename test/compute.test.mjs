@@ -70,6 +70,7 @@ function displaySettings() {
   const approximate = { ...defaultSettings, displayMode: 'dec', precision: 6 };
   const third = calculate('1/3', { display: approximate }).answer;
   assert.equal(third.latex, '0.333333');
+  assert.equal(third.exactLatex, '\\frac{1}{3}');
   assert.deepEqual(third.value, ['Rational', 1, 3]);
   expectAnswer('1/3', '0.333333333333333', { display: { ...approximate, precision: 15 } });
   expectAnswer('0.0001234', '1.234\\times 10^{-4}', { display: { ...approximate, displayMode: 'sci' } });
@@ -83,6 +84,7 @@ function displaySettings() {
   const polar = { ...defaultSettings, complexFormat: 'polar' };
   const complex = calculate('1+i', { display: polar }).answer;
   assert.equal(complex.latex, '\\sqrt{2}\\angle \\frac{\\pi}{4}');
+  assert.equal(complex.exactLatex, '1+\\imaginaryI');
   assert.deepEqual(complex.value, ['Complex', 1, 1]);
   const request = { operation: 'display', value: complex.value, display: polar };
   assert.deepEqual(compute({ ...request, angleUnit: 'grad' }), { kind: 'formatted', latex: '\\sqrt{2}\\angle 50' });
