@@ -12,10 +12,7 @@
   </head>
   <body>
     <main class="calculator" aria-label="Calculator">
-      <div class="settings">
-        <button type="button" id="angle-unit" class="angle-unit"
-          aria-label="Angle unit: radians. Switch to degrees">RAD</button>
-      </div>
+      <div id="calculator-settings" class="settings" role="group" aria-label="Calculator settings"></div>
       <div class="display">
         <math-field id="expression" class="expression" aria-label="Expression"
           math-virtual-keyboard-policy="manual"></math-field>
