@@ -1,5 +1,6 @@
 import { convertLatexToMarkup, convertLatexToSpeakableText } from 'mathlive';
 import { variableKeys, type CalculatorMemory, type VariableKey } from './calculator-memory';
+import { formatMathNotation } from './math-notation';
 
 /** Controls for opening the variable list and keeping its rows current. */
 type VariablesDialog = { open: () => void; refresh: () => void };
@@ -73,7 +74,9 @@ export function configureVariablesDialog(
     function refreshRow(): void {
       const entry = memory.variables[key];
       if (entry) {
-        value.innerHTML = convertLatexToMarkup(`\\mathsf{${entry.exactLatex}}`, { letterShapeStyle: 'upright' });
+        value.innerHTML = convertLatexToMarkup(`\\mathsf{${formatMathNotation(entry.exactLatex)}}`, {
+          letterShapeStyle: 'upright',
+        });
         slot.setAttribute('aria-label', `Insert ${key}, ${convertLatexToSpeakableText(entry.exactLatex)}`);
       } else {
         value.textContent = 'Unset';

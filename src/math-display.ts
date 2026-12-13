@@ -1,5 +1,6 @@
 import { MathfieldElement } from 'mathlive';
 import type { EnabledKeyLabel } from './keypad';
+import { formatMathNotation, reciprocalExponentLatex, unaryMinusLatex } from './math-notation';
 import './math-font.css';
 import mathTypography from './math-font.css?inline';
 import { configureTemplateEditing, insertTemplate } from './math-templates';
@@ -34,12 +35,12 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string>
   '+': '+',
   '−': '-',
   '.': '.',
-  '(-)': '\\class{calculator-unary-minus}{-}',
+  '(-)': unaryMinusLatex,
   ANS: '\\operatorname{Ans}',
   relation: '=',
   'x²': '#@^2',
   'x³': '#@^3',
-  'x⁻¹': '#@^{-1}',
+  'x⁻¹': `#@${reciprocalExponentLatex}`,
   '10ˣ': '10^{#0}',
   'eˣ': 'e^{#0}',
   '×10ⁿ': '\\times 10^{#?}',
@@ -60,15 +61,15 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string>
   sin: '\\sin\\left(#0\\right)',
   cos: '\\cos\\left(#0\\right)',
   tan: '\\tan\\left(#0\\right)',
-  'sin⁻¹': '\\arcsin\\left(#0\\right)',
-  'cos⁻¹': '\\arccos\\left(#0\\right)',
-  'tan⁻¹': '\\arctan\\left(#0\\right)',
+  'sin⁻¹': `\\sin${reciprocalExponentLatex}\\left(#0\\right)`,
+  'cos⁻¹': `\\cos${reciprocalExponentLatex}\\left(#0\\right)`,
+  'tan⁻¹': `\\tan${reciprocalExponentLatex}\\left(#0\\right)`,
   sinh: '\\sinh\\left(#0\\right)',
   cosh: '\\cosh\\left(#0\\right)',
   tanh: '\\tanh\\left(#0\\right)',
-  'sinh⁻¹': '\\operatorname{arsinh}\\left(#0\\right)',
-  'cosh⁻¹': '\\operatorname{arcosh}\\left(#0\\right)',
-  'tanh⁻¹': '\\operatorname{artanh}\\left(#0\\right)',
+  'sinh⁻¹': `\\sinh${reciprocalExponentLatex}\\left(#0\\right)`,
+  'cosh⁻¹': `\\cosh${reciprocalExponentLatex}\\left(#0\\right)`,
+  'tanh⁻¹': `\\tanh${reciprocalExponentLatex}\\left(#0\\right)`,
   '°': '#@^{\\circ}',
   atan2: '\\operatorname{atan2}\\left(#0,#?\\right)',
   sinc: '\\operatorname{sinc}\\left(#0\\right)',
@@ -221,7 +222,9 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
  * @param latex Evaluation result to display.
  */
 export function showResult(result: MathfieldElement, latex?: string): void {
-  result.setValue(latex === undefined ? '' : `\\mathsf{${latex}}`, { silenceNotifications: true });
+  result.setValue(latex === undefined ? '' : `\\mathsf{${formatMathNotation(latex)}}`, {
+    silenceNotifications: true,
+  });
 }
 
 /**

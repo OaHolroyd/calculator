@@ -11,6 +11,7 @@ import {
 import { configureHistoryView } from './history-view';
 import { renderKeypad, type EnabledKeyLabel } from './keypad';
 import { configureMathDisplay, editExpression, observeResultOverflow, showResult } from './math-display';
+import { formatMathNotation } from './math-notation';
 import { restoreTemplateExpression } from './math-templates';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
 import type { DisplayOptions, CalculatorSettings } from './settings';
@@ -235,7 +236,7 @@ function recallExpression(latex: string): void {
   calculation = undefined;
   solveGuess = undefined;
   submittedExpression = undefined;
-  restoreTemplateExpression(expression, latex);
+  restoreTemplateExpression(expression, formatMathNotation(latex));
   handleExpressionInput();
   expression.focus();
   expression.position = expression.lastOffset;
