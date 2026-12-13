@@ -1,11 +1,8 @@
 import { convertLatexToMarkup } from "mathlive";
+import { variableKeys } from "./calculator-memory";
 import "mathlive/static.css";
 
 const answerKeys = ["ENG", "<-", "frac/decimal", "FACT", "STO"] as const;
-const variableKeys = ["A", "B", "C", "D", "E", "F"] as const;
-
-/** Name of a calculator variable that can hold a stored answer. */
-export type VariableKey = (typeof variableKeys)[number];
 
 const fixedRows = [
   [...answerKeys, "DEL", "AC"],
@@ -33,7 +30,7 @@ const scientificRows = {
   ],
   Advanced: [
     ["∫", "d/dx", "∑", "∏", "lim", "x"],
-    ["Γ", "erf", "erfc"],
+    ["Γ", "erf", "erfc", "VARS"],
     variableKeys,
   ],
 } as const;
@@ -43,20 +40,12 @@ export type EnabledKeyLabel =
   | (typeof fixedRows)[number][number]
   | (typeof scientificRows)[keyof typeof scientificRows][number][number];
 
-/**
- * Determine whether a key names a variable that can store a result.
- * @param key Enabled calculator key to check.
- * @return Whether the key names a variable.
- */
-export function isVariableKey(key: EnabledKeyLabel): key is VariableKey {
-  return variableKeys.some((variable) => variable === key);
-}
-
 const keysRequiringAnswer = new Set<EnabledKeyLabel>(answerKeys);
 const textKeyLabels = new Set<EnabledKeyLabel>([
   "ENG",
   "FACT",
   "STO",
+  "VARS",
   "AC",
   "DEL",
   "ANS",
@@ -137,6 +126,7 @@ const keyNames: Partial<Record<EnabledKeyLabel, string>> = {
   "frac/decimal": "Toggle fraction or decimal answer",
   FACT: "Factorize the integer answer",
   STO: "Store the answer in a variable",
+  VARS: "VARS, manage stored variables",
   AC: "All clear",
   DEL: "Delete backward",
   "(": "Open parenthesis",
@@ -212,6 +202,10 @@ function createKey(
   button.className = "key";
   button.dataset.key = label;
   button.setAttribute("aria-label", keyNames[label] ?? label);
+  if (label === "VARS") {
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-controls", "variables-dialog");
+  }
   if (label === "frac/decimal") {
     button.append("frac/", document.createElement("wbr"), "dec");
   } else if (textKeyLabels.has(label)) {

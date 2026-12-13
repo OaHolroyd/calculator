@@ -1,12 +1,10 @@
-import { ComputeEngine, isFunction, isNumber, type Expression } from '@cortex-js/compute-engine';
+import { ComputeEngine, isFunction, isNumber, isSymbol, type Expression } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
+import { isDisplayNumber } from './numeric-value.ts';
 import { defaultSettings, type DisplayOptions } from './settings.ts';
 
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
-const displayOperations = new Set(['Add', 'Subtract', 'Negate', 'Multiply', 'Divide',
-  'Rational', 'Power', 'Root', 'Sqrt', 'Square', 'Complex']);
-const displayConstants = new Set(['Pi', 'ExponentialE', 'ImaginaryUnit']);
 const calculusOperations = ['Integrate', 'EvaluateAt', 'D', 'Derivative', 'Sum', 'Product', 'Limit'];
 
 engine.latexSyntax?.addEntries?.([
@@ -80,21 +78,6 @@ function integerValue(value: Expression): bigint {
 }
 
 /**
- * Identify closed numerical forms suitable for direct display.
- * @param value Serialized expression.
- * @return Whether it contains only numeric literals, supported constants, and arithmetic.
- */
-function isDisplayNumber(value: MathJsonExpression): boolean {
-  if (typeof value === 'string') return displayConstants.has(value);
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (Array.isArray(value)) {
-    return typeof value[0] === 'string' && displayOperations.has(value[0]) &&
-      value.slice(1).every(isDisplayNumber);
-  }
-  return 'num' in value;
-}
-
-/**
  * Evaluate a calculator expression in a scope containing only its current bindings.
  * @param request Submitted expression, angle unit, and answer bindings.
  * @return Exact or approximate answer, unresolved variables, or an error.
@@ -140,8 +123,9 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     '\\operatorname$1{$2}');
   const expression = engine.parse(unstyled, { speculative: true });
   if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
-  if (!symbolic && expression.freeVariables.length > 0) {
-    return { kind: 'variables', names: expression.freeVariables };
+  if (!symbolic) {
+    const names = getFreeVariables(expression);
+    if (names.length > 0) return { kind: 'variables', names };
   }
 
   let exact = expression.evaluate();
@@ -149,7 +133,7 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     exact = exact.simplify();
   }
   if (!exact.isValid) return { kind: 'error', message: 'Math error' };
-  if (symbolic && exact.freeVariables.length > 0) {
+  if (symbolic && getFreeVariables(exact).length > 0) {
     return { kind: 'symbolic', latex: exact.toLatex({ digitGroupSeparator: '', digits: 'max' }) };
   }
   const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
@@ -167,15 +151,30 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
   const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
     engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
   const formatted = formatValue(value, display);
+  const exactLatex = display.displayMode === 'frac' && display.complexFormat === 'rect' ? formatted.latex
+    : formatValue(value, { ...display, displayMode: 'frac', complexFormat: 'rect' }).latex;
+  const approximationPrefix = approximation ? '\\approx ' : '';
   return { kind: 'answer', answer: {
     ...formatted,
     value: serialized,
-    latex: approximation ? `\\approx ${formatted.latex}` : formatted.latex,
+    latex: approximationPrefix + formatted.latex,
+    exactLatex: approximationPrefix + exactLatex,
     approximate: approximation,
     canApproximate: exactDisplay && !integer && !wholeComplex,
     canFactorize: integer && (value.re > 1 || value.re < -1),
     canUseEngineering: value.type.matches('real'),
   } };
+}
+
+/**
+ * Find unresolved variables, including the standalone D slot.
+ * @param expression Parsed or simplified calculator expression.
+ * @return Names that need values to evaluate numerically.
+ */
+function getFreeVariables(expression: Expression): readonly string[] {
+  // Compute Engine resolves an unbound, standalone D as its derivative operator.
+  if (isSymbol(expression, 'D') && expression.type.matches('function')) return ['D'];
+  return expression.freeVariables;
 }
 
 /** A displayed number and the current exponent when it supports engineering shifts. */

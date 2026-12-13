@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { variableKeys } from '../src/calculator-memory.ts';
 import { compute } from '../src/compute.ts';
 import { defaultSettings } from '../src/settings.ts';
 
@@ -70,6 +71,7 @@ function displaySettings() {
   const approximate = { ...defaultSettings, displayMode: 'dec', precision: 6 };
   const third = calculate('1/3', { display: approximate }).answer;
   assert.equal(third.latex, '0.333333');
+  assert.equal(third.exactLatex, '\\frac{1}{3}');
   assert.deepEqual(third.value, ['Rational', 1, 3]);
   expectAnswer('1/3', '0.333333333333333', { display: { ...approximate, precision: 15 } });
   expectAnswer('0.0001234', '1.234\\times 10^{-4}', { display: { ...approximate, displayMode: 'sci' } });
@@ -83,6 +85,7 @@ function displaySettings() {
   const polar = { ...defaultSettings, complexFormat: 'polar' };
   const complex = calculate('1+i', { display: polar }).answer;
   assert.equal(complex.latex, '\\sqrt{2}\\angle \\frac{\\pi}{4}');
+  assert.equal(complex.exactLatex, '1+\\imaginaryI');
   assert.deepEqual(complex.value, ['Complex', 1, 1]);
   const request = { operation: 'display', value: complex.value, display: polar };
   assert.deepEqual(compute({ ...request, angleUnit: 'grad' }), { kind: 'formatted', latex: '\\sqrt{2}\\angle 50' });
@@ -97,6 +100,11 @@ function bindingsAndErrors() {
   expectAnswer('\\operatorname{Ans}\\times 3', '1', { previousAnswer: ['Rational', 1, 3] });
   expectAnswer('2A', '\\frac{2}{3}', { variables: { A: ['Rational', 1, 3] } });
   assert.deepEqual(calculate('A+x'), { kind: 'variables', names: ['A', 'x'] });
+  for (const key of variableKeys) {
+    expectAnswer(key, '\\frac{1}{3}', { variables: { [key]: ['Rational', 1, 3] } });
+    assert.deepEqual(calculate(key), { kind: 'variables', names: [key] });
+  }
+  assert.deepEqual(calculate('(D)'), { kind: 'variables', names: ['D'] });
   assert.deepEqual(calculate('\\frac{1}{\\placeholder{}}'), { kind: 'error', message: 'Incomplete expression' });
   for (const latex of ['1\\div0', '1+', '\\operatorname{randInt}(4,3)']) {
     assert.equal(calculate(latex).kind, 'error');
@@ -151,5 +159,7 @@ function variableOperations() {
   assert.deepEqual(calculate('1/0', { operation: 'calculate' }), { kind: 'invalid-variable' });
   assert.deepEqual(calculate('A x + x', { operation: 'symbolic', variables: { A: ['Rational', 1, 2] } }),
     { kind: 'symbolic', latex: '\\frac{3x}{2}' });
+  assert.deepEqual(calculate('D', { operation: 'symbolic' }), { kind: 'symbolic', latex: 'D' });
+  expectAnswer('1/3', '\\frac{1}{3}', { operation: 'calculate', finalAssignment: { name: 'D', latex: 'D' } });
   expectAnswer('x-x', '0', { operation: 'symbolic' });
 }

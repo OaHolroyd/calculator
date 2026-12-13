@@ -33,5 +33,24 @@
         <div id="fixed-keypad" class="keypad fixed-keypad" role="group" aria-label="Fixed keypad"></div>
       </div>
     </main>
+    <dialog id="variables-dialog" class="variables-dialog" aria-labelledby="variables-title">
+      <header class="variables-header">
+        <h2 id="variables-title">Variables</h2>
+        <button type="button" id="close-variables" autofocus>Close</button>
+      </header>
+      <p class="variables-hint">Set stores the last answer.</p>
+      <ul id="variable-list" class="variable-list"></ul>
+      <button type="button" id="clear-variables">Clear all</button>
+    </dialog>
+    <template id="variable-row">
+      <li class="variable-row">
+        <button type="button" class="variable-slot">
+          <span class="variable-name"></span>
+          <span class="variable-value" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="set-variable">Set</button>
+        <button type="button" class="clear-variable">Clear</button>
+      </li>
+    </template>
   </body>
 </html>

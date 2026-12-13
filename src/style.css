@@ -350,3 +350,90 @@ button:focus-visible {
 .key:enabled:active {
   filter: brightness(1.32);
 }
+
+.variables-dialog {
+  width: min(28rem, calc(100% - 1.25rem));
+  max-height: calc(100dvh - 1.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 0.875rem;
+  border: 1px solid #404248;
+  border-radius: 0.875rem;
+  color: inherit;
+  background: #191b1f;
+  overscroll-behavior: contain;
+}
+
+.variables-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.variables-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.variables-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.variables-hint {
+  margin: 0.25rem 0 0.625rem;
+  color: #c5c5c5;
+  font-size: 0.875rem;
+}
+
+.variable-list {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0;
+  margin: 0 0 0.625rem;
+  list-style: none;
+}
+
+.variable-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.375rem;
+}
+
+.variables-dialog button {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #2c2e34;
+}
+
+.variables-dialog button:enabled:active {
+  background: var(--highlight-background);
+}
+
+.variables-dialog button:disabled {
+  color: #999;
+  background: #222428;
+  cursor: default;
+}
+
+.variable-slot {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.375rem;
+  text-align: start;
+}
+
+.variable-name {
+  font-weight: 700;
+}
+
+.variable-value {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  white-space: nowrap;
+}
+
+.variable-value[data-unset] {
+  color: #c5c5c5;
+}
