@@ -3,6 +3,22 @@
   font-family: var(--calculator-typeface), KaTeX_SansSerif, KaTeX_Main, KaTeX_AMS, sans-serif;
 }
 
+/* MathLive's roman glyphs set their own font style in static expressions. */
+.ML__latex .calculator-italic-symbol,
+.ML__latex .calculator-italic-symbol .ML__cmr {
+  font-style: italic;
+}
+
+.ML__latex .calculator-italic-symbol .ML__msubsup,
+.ML__latex .calculator-italic-symbol .ML__msubsup .ML__cmr {
+  font-style: normal;
+}
+
+/* Allow for Inter's italic overhang. A constant's side script already extends its box. */
+.ML__latex :is(.calculator-italic-symbol, .ML__it):not(:has(.ML__msubsup)) {
+  padding-inline-end: 0.14em;
+}
+
 /* The small radical must meet the overbar using MathLive's measured glyph. */
 .ML__latex .ML__sqrt-sign .ML__small-delim {
   font-family: KaTeX_Main;

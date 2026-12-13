@@ -3,6 +3,7 @@ import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
 import { isDisplayNumber } from './numeric-value.ts';
 import { findRealRoot } from './real-root.ts';
+import { scientificConstants } from './scientific-constants.ts';
 import { defaultSettings, type DisplayOptions } from './settings.ts';
 
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
@@ -22,6 +23,17 @@ engine.declare('CalculatorMod', { signature: '(real, real) -> number', evaluate:
 engine.declare('CalculatorRandomInteger', {
   signature: '(integer, integer) -> integer', pure: false, evaluate: randomInteger,
 });
+for (const { latex, binding } of scientificConstants) {
+  if (!binding) continue;
+  const { name, value, latexAliases = [] } = binding;
+  engine.latexSyntax?.addEntries?.([{ kind: 'symbol', latexTrigger: latex, name, parse: name }]);
+  for (const trigger of latexAliases) {
+    engine.latexSyntax?.addEntries?.([{ kind: 'symbol', latexTrigger: trigger, parse: name }]);
+  }
+  engine.declare(name, {
+    type: 'real', isConstant: true, value: typeof value === 'string' ? engine.parse(value) : engine.number(value),
+  });
+}
 
 /**
  * Evaluate a magnitude and angle as a rectangular complex number.
@@ -165,8 +177,9 @@ function evaluate(
  * @return The parsed Compute Engine expression.
  */
 function parseInput(latex: string): Expression {
-  const unstyled = latex.replace(/\\operatorname(\*?)\{\\(?:mathrm|mathsf)\{([a-z][a-z0-9]*)\}\}/gi,
-    '\\operatorname$1{$2}');
+  const unstyled = latex
+    .replace(/\\operatorname(\*?)\{\\(?:mathrm|mathsf)\{([a-z][a-z0-9]*)\}\}/gi, '\\operatorname$1{$2}')
+    .replace(/\\nolimits(?![A-Za-z])/g, '');
   return engine.parse(unstyled, { speculative: true });
 }
 

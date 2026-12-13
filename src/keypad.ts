@@ -1,5 +1,5 @@
 import { convertLatexToMarkup } from "mathlive";
-import { variableKeys } from "./calculator-memory";
+import { isVariableKey, variableKeys } from "./calculator-memory";
 import { reciprocalExponentLatex, unaryMinusLatex } from "./math-notation";
 import "mathlive/static.css";
 
@@ -29,7 +29,7 @@ const scientificRows = {
   Advanced: [
     ["∫", "d/dx", "∑", "∏", "lim", "relation"],
     ["sinh", "cosh", "tanh", "sinh⁻¹", "cosh⁻¹", "tanh⁻¹"],
-    ["atan2", "sinc", "Γ", "erf", "erfc", "VARS"],
+    ["atan2", "sinc", "Γ", "erf", "erfc"],
     variableKeys,
   ],
 } as const;
@@ -44,7 +44,6 @@ const textKeyLabels = new Set<EnabledKeyLabel>([
   "ENG",
   "FACT",
   "STO",
-  "VARS",
   "AC",
   "DEL",
   "ANS",
@@ -57,23 +56,25 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   "÷": "\\div",
   "−": "-",
   "(-)": `(${unaryMinusLatex})`,
-  "x/y": "\\frac{x}{y}",
-  "^": "x^y",
-  "x²": "x^2",
-  "x³": "x^3",
-  "x⁻¹": `x${reciprocalExponentLatex}`,
-  "10ˣ": "10^x",
-  eˣ: "e^x",
-  "×10ⁿ": "\\times 10^n",
-  "√": "\\sqrt{x}",
-  "∛": "\\sqrt[3]{x}",
-  "ⁿ√": "\\sqrt[n]{x}",
+  "x/y": "\\frac{\\mathit{x}}{\\mathit{y}}",
+  "^": "\\mathit{x}^{\\mathit{y}}",
+  x: "\\mathit{x}",
+  "x²": "\\mathit{x}^2",
+  "x³": "\\mathit{x}^3",
+  "x⁻¹": `\\mathit{x}${reciprocalExponentLatex}`,
+  "10ˣ": "10^{\\mathit{x}}",
+  eˣ: "e^{\\mathit{x}}",
+  "×10ⁿ": "\\times 10^{\\mathit{n}}",
+  "√": "\\sqrt{\\mathit{x}}",
+  "∛": "\\sqrt[3]{\\mathit{x}}",
+  "ⁿ√": "\\sqrt[\\mathit{n}]{\\mathit{x}}",
   log: "\\log",
   ln: "\\ln",
-  logₐ: "\\log_a",
-  "|x|": "\\lvert x\\rvert",
+  logₐ: "\\log_{\\mathit{a}}",
+  "|x|": "\\lvert\\mathit{x}\\rvert",
+  "x!": "\\mathit{x}!",
   "∫": "\\int",
-  "d/dx": "\\frac{d}{dx}",
+  "d/dx": "\\frac{d}{d\\mathit{x}}",
   "∑": "\\sum",
   "∏": "\\prod",
   lim: "\\lim",
@@ -95,8 +96,8 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   mod: "\\bmod",
   gcd: "\\gcd",
   lcm: "\\operatorname{lcm}",
-  floor: "\\lfloor x\\rfloor",
-  ceil: "\\lceil x\\rceil",
+  floor: "\\lfloor\\mathit{x}\\rfloor",
+  ceil: "\\lceil\\mathit{x}\\rceil",
   round: "\\operatorname{round}",
   min: "\\min",
   max: "\\max",
@@ -108,9 +109,9 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   Re: "\\operatorname{Re}",
   Im: "\\operatorname{Im}",
   arg: "\\arg",
-  conj: "\\overline{x}",
-  nPr: "{}_nP_r",
-  nCr: "{}_nC_r",
+  conj: "\\overline{\\mathit{x}}",
+  nPr: "{}_{\\mathit{n}}P_{\\mathit{r}}",
+  nCr: "{}_{\\mathit{n}}C_{\\mathit{r}}",
   "%": "\\%",
   Γ: "\\Gamma",
   erf: "\\operatorname{erf}",
@@ -127,7 +128,6 @@ const keyNames: Partial<Record<EnabledKeyLabel, string>> = {
   "frac/decimal": "Toggle fraction or decimal answer",
   FACT: "Factorize the integer answer",
   STO: "Store the answer in a variable",
-  VARS: "VARS, manage stored variables",
   AC: "All clear",
   DEL: "Delete backward",
   "(": "Open parenthesis",
@@ -203,10 +203,6 @@ function createKey(
   button.className = "key";
   button.dataset.key = label;
   button.setAttribute("aria-label", keyNames[label] ?? label);
-  if (label === "VARS") {
-    button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("aria-controls", "variables-dialog");
-  }
   if (label === "frac/decimal") {
     button.append("frac/", document.createElement("wbr"), "dec");
   } else if (textKeyLabels.has(label)) {
@@ -215,8 +211,9 @@ function createKey(
     const math = document.createElement("span");
     math.className = "key-math";
     math.setAttribute("aria-hidden", "true");
+    const latex = keyLabelLatex[label] ?? (isVariableKey(label) ? `\\mathit{${label}}` : label);
     math.innerHTML = convertLatexToMarkup(
-      `\\mathsf{${keyLabelLatex[label] ?? label}}`,
+      `\\mathsf{${latex}}`,
       {
         defaultMode: "inline-math",
         letterShapeStyle: "upright",
@@ -254,21 +251,41 @@ function renderRows(
 }
 
 /**
- * Render the fixed keypad and switchable scientific panels.
+ * Render the keypads and connect the scientific and variable tabs.
  * @param onKey Callback to run when a calculator key is pressed.
+ * @param onVariablesOpen Callback when the variable panel becomes visible.
+ * @return Callback that restores the most recently selected scientific panel.
  */
-export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
+export function renderKeypad(onKey: (key: EnabledKeyLabel) => void, onVariablesOpen: () => void): () => void {
   const tabs = document.getElementById("scientific-tabs")!;
   const keypads = document.getElementById("keypads")!;
   const panels = document.getElementById("scientific-panels")!;
   const fixed = document.getElementById("fixed-keypad")!;
+  const symbols = document.getElementById("panel-symbols")!;
   const tabButtons: HTMLButtonElement[] = [];
   const panelElements: HTMLElement[] = [];
   let maxRows = 0;
   let selectedIndex = 0;
+  let scientificIndex = 0;
   let swipeStart: Touch | undefined;
 
   for (const [title, rows] of Object.entries(scientificRows)) {
+    const panel = document.createElement("div");
+    panel.className = "keypad";
+    renderRows(panel, rows, onKey);
+    maxRows = Math.max(maxRows, rows.length);
+    panels.append(panel);
+    addTab(title, panel);
+  }
+  const variablesIndex = tabButtons.length;
+  addTab("Symbols", symbols);
+
+  /**
+   * Create a tab linked to its accessible panel.
+   * @param title Label displayed in the tab row.
+   * @param panel Content shown when the tab is selected.
+   */
+  function addTab(title: string, panel: HTMLElement): void {
     const id = title.toLowerCase();
     const tab = document.createElement("button");
     tab.type = "button";
@@ -276,15 +293,10 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", `panel-${id}`);
     tab.textContent = title;
-    const panel = document.createElement("div");
     panel.id = `panel-${id}`;
-    panel.className = "keypad";
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
-    renderRows(panel, rows, onKey);
-    maxRows = Math.max(maxRows, rows.length);
     tabs.append(tab);
-    panels.append(panel);
     tabButtons.push(tab);
     panelElements.push(panel);
   }
@@ -294,17 +306,28 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
    * @param activeIndex Index of the tab to activate.
    */
   function selectTab(activeIndex: number): void {
+    const showVariables = activeIndex === variablesIndex;
+    const openedVariables = showVariables && selectedIndex !== activeIndex;
     selectedIndex = activeIndex;
+    if (!showVariables) scientificIndex = activeIndex;
     for (const [index, tab] of tabButtons.entries()) {
       const isActive = index === activeIndex;
       tab.setAttribute("aria-selected", String(isActive));
       tab.tabIndex = isActive ? 0 : -1;
       panelElements[index].hidden = !isActive;
     }
+    panels.hidden = showVariables;
+    fixed.hidden = showVariables;
+    if (openedVariables) onVariablesOpen();
+  }
+
+  /** Restore the scientific and fixed keys after inserting a variable. */
+  function restoreKeypad(): void {
+    selectTab(scientificIndex);
   }
 
   /**
-   * Activate the selected scientific tab when its button is clicked.
+   * Activate the selected tab when its button is clicked.
    * @param event Click on the tab list.
    */
   function handleTabClick(event: MouseEvent): void {
@@ -374,7 +397,7 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
 
     if (event.cancelable) event.preventDefault();
     const next = selectedIndex + (distanceX < 0 ? 1 : -1);
-    if (next >= 0 && next < tabButtons.length) selectTab(next);
+    if (next >= 0 && next < variablesIndex) selectTab(next);
   }
 
   /** Discard an ended or canceled panel gesture. */
@@ -393,6 +416,7 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void): void {
   keypads.style.setProperty("--fixed-rows", String(fixedRows.length));
   selectTab(0);
   renderRows(fixed, fixedRows, onKey);
+  return restoreKeypad;
 }
 
 /**

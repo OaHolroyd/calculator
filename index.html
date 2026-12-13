@@ -42,10 +42,19 @@
           </div>
         </section>
       </div>
-      <div id="scientific-tabs" class="scientific-tabs" role="tablist" aria-label="Scientific functions"></div>
+      <div id="scientific-tabs" class="scientific-tabs" role="tablist" aria-label="Calculator panels"></div>
       <div id="keypads" class="keypads">
         <div id="scientific-panels" class="scientific-panels"></div>
         <div id="fixed-keypad" class="keypad fixed-keypad" role="group" aria-label="Fixed keypad"></div>
+        <div id="panel-symbols" class="variables-panel" role="tabpanel" aria-labelledby="tab-symbols" hidden>
+          <ul id="variable-list" class="variable-list" role="list"></ul>
+          <section class="constants-panel" aria-label="Scientific constants">
+            <input type="search" id="constant-search" class="constant-search" aria-label="Search constants"
+              placeholder="Search constants" autocomplete="off" autocapitalize="off" spellcheck="false" />
+            <ul id="constant-list" class="constant-list" role="list"></ul>
+            <p id="no-constants" class="no-constants" role="status" hidden>No matching constants</p>
+          </section>
+        </div>
       </div>
     </main>
     <template id="history-entry">
@@ -56,23 +65,21 @@
         </button>
       </li>
     </template>
-    <dialog id="variables-dialog" class="variables-dialog" aria-labelledby="variables-title">
-      <header class="variables-header">
-        <h2 id="variables-title">Variables</h2>
-        <button type="button" id="close-variables" autofocus>Close</button>
-      </header>
-      <p class="variables-hint">Set stores the last answer.</p>
-      <ul id="variable-list" class="variable-list"></ul>
-      <button type="button" id="clear-variables">Clear all</button>
-    </dialog>
     <template id="variable-row">
       <li class="variable-row">
-        <button type="button" class="variable-slot">
+        <button type="button" class="key variable-slot">
           <span class="variable-name"></span>
           <span class="variable-value" aria-hidden="true"></span>
         </button>
-        <button type="button" class="set-variable">Set</button>
-        <button type="button" class="clear-variable">Clear</button>
+        <button type="button" class="clear-variable">×</button>
+      </li>
+    </template>
+    <template id="constant-row">
+      <li>
+        <button type="button" class="key constant-choice">
+          <span class="constant-symbol" aria-hidden="true"></span>
+          <span class="constant-name"></span>
+        </button>
       </li>
     </template>
   </body>

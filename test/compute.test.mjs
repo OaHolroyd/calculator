@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { variableKeys } from '../src/calculator-memory.ts';
 import { compute } from '../src/compute.ts';
+import { scientificConstants } from '../src/scientific-constants.ts';
 import { defaultSettings } from '../src/settings.ts';
 
 /**
@@ -28,6 +29,7 @@ function expectAnswer(latex, expected, options) {
 
 test('evaluates exact numbers and formats approximations', exactNumbers);
 test('applies angle units and calculator function conventions', scientificFunctions);
+test('evaluates bundled scientific constant symbols and preserves exact relationships', scientificConstantBindings);
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
 test('tries exact calculus before displaying a single numerical estimate', calculus);
 test('formats an answer without changing its underlying value', answerFormats);
@@ -113,6 +115,32 @@ function scientificFunctions() {
   expectAnswer('\\operatorname{nPr}(5,2)', '20');
   expectAnswer('\\Gamma(5)', '24');
   expectAnswer('\\operatorname{erfc}(1)', '0.1572992071');
+}
+
+/** Verify the calculator's inserted symbols, distinct meanings, and exact constant arithmetic. */
+function scientificConstantBindings() {
+  for (const { latex, name } of scientificConstants) {
+    const response = calculate(latex);
+    assert.equal(response.kind, 'answer', name);
+  }
+  expectAnswer('\\operatorname{\\mathrm{c}}', '299{,}792{,}458');
+  expectAnswer('2\\operatorname{c}\\operatorname{c}', '179{,}751{,}035{,}747{,}363{,}528');
+  expectAnswer('\\operatorname{\\mathrm{N}}_{A}\\operatorname{\\mathrm{k}}_{B}-\\operatorname{R}', '0');
+  expectAnswer('2\\pi\\hbar-\\operatorname{h}', '0');
+  expectAnswer('\\operatorname{\\mathrm{g}}_0', '\\frac{196{,}133}{20{,}000}');
+  const sci = { display: { ...defaultSettings, displayMode: 'sci' } };
+  expectAnswer('\\operatorname*{\\mathrm{G}}', '6.6743\\times 10^{-11}', sci);
+  expectAnswer('\\operatorname*{\\mathrm{e}}_{el}', '1.602176634\\times 10^{-19}', sci);
+  expectAnswer('\\operatorname*{\\mathrm{e}}', '1.602176634\\times 10^{-19}', sci);
+  expectAnswer('\\operatorname{\\mathrm{G}}', '0.9159655942');
+  expectAnswer('\\operatorname*{\\mathrm{G}}\\nolimits_0\\operatorname{R}_{K}', '2');
+  expectAnswer('\\Phi_0\\operatorname*{\\mathrm{K}}\\nolimits_{J}', '1');
+  expectAnswer('\\operatorname*{\\mathrm{R}}\\nolimits_{\\odot}', '695{,}700{,}000');
+  expectAnswer('\\operatorname*{G}_0\\operatorname{R}_{K}', '2');
+  expectAnswer('\\Phi_0\\operatorname*{K}_{J}', '1');
+  expectAnswer('\\operatorname{n}_0\\operatorname{V}_{m}-\\operatorname{N}_{A}', '0');
+  expectAnswer('\\pi\\operatorname{pc}/\\operatorname{au}', '648{,}000');
+  assert.equal(calculate('e').answer.value, 'ExponentialE');
 }
 
 /** Verify notation, significant digits, polar conversion, and exact answer reuse. */

@@ -1,6 +1,6 @@
 import { MathfieldElement } from 'mathlive';
 import type { EnabledKeyLabel } from './keypad';
-import { formatMathNotation, reciprocalExponentLatex, unaryMinusLatex } from './math-notation';
+import { formatMathNotation, reciprocalExponentLatex, styleVariableX, unaryMinusLatex } from './math-notation';
 import './math-font.css';
 import mathTypography from './math-font.css?inline';
 import { configureTemplateEditing, insertTemplate } from './math-templates';
@@ -8,7 +8,7 @@ import { configureTemplateEditing, insertTemplate } from './math-templates';
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
 /** Keypad actions handled by the MathLive editor. */
-export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'VARS' | 'ENG' | '<-' | 'frac/decimal'>;
+export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'ENG' | '<-' | 'frac/decimal'>;
 
 const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string> = {
   '0': '0',
@@ -144,6 +144,23 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
       }
     `;
     field.shadowRoot?.append(style);
+    const content = field.shadowRoot?.querySelector('[part="content"]');
+    if (content) {
+      new MutationObserver(updateGlyphStyles).observe(content, { childList: true });
+      updateGlyphStyles();
+    }
+
+    /** Style variables on each render and mark placeholders in the editable field. */
+    function updateGlyphStyles(): void {
+      if (!content) return;
+      styleVariableX(content);
+      if (field !== expression) return;
+      for (const atom of content.querySelectorAll('[data-atom-id]')) {
+        if (!atom.childElementCount && atom.textContent === expression.placeholderSymbol) {
+          atom.classList.add('calculator-placeholder');
+        }
+      }
+    }
   }
   expression.smartFence = true;
   expression.letterShapeStyle = 'upright';
@@ -153,21 +170,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   configureTemplateEditing(expression);
   expression.addEventListener('selection-change', updatePlaceholderSelection);
   expression.addEventListener('input', updatePlaceholderSelection);
-  const content = expression.shadowRoot?.querySelector('[part="content"]');
-  if (content) {
-    new MutationObserver(markPlaceholderGlyphs).observe(content, { childList: true });
-    markPlaceholderGlyphs();
-  }
   return { expression, result };
-
-  /** Mark the placeholder glyphs in each MathLive render so CSS can size their squares. */
-  function markPlaceholderGlyphs(): void {
-    for (const atom of content?.querySelectorAll('[data-atom-id]') ?? []) {
-      if (!atom.childElementCount && atom.textContent === expression.placeholderSymbol) {
-        atom.classList.add('calculator-placeholder');
-      }
-    }
-  }
 
   /** Show a solid square when the entire selection is a single placeholder. */
   function updatePlaceholderSelection(): void {
@@ -209,11 +212,20 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
     if (key === 'rand' || /#[0@?]/.test(latex)) {
       insertTemplate(expression, latex, sansSerif);
     } else {
-      expression.insert(latex, {
-        format: 'latex', style: sansSerif, selectionMode: 'placeholder', scrollIntoView: true,
-      });
+      insertPlainMath(expression, latex);
     }
   }
+}
+
+/**
+ * Insert styled LaTeX at the mathfield's current selection.
+ * @param expression Mathfield to edit.
+ * @param latex LaTeX to insert without linked template slots.
+ */
+export function insertPlainMath(expression: MathfieldElement, latex: string): void {
+  expression.insert(latex, {
+    format: 'latex', style: sansSerif, selectionMode: 'placeholder', scrollIntoView: true,
+  });
 }
 
 /**
