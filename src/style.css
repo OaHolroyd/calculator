@@ -324,6 +324,12 @@ button:focus-visible {
   overscroll-behavior-x: none;
 }
 
+.display .result math-field:focus-visible {
+  outline: 1px solid var(--highlight-border);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
 .answer-status {
   max-width: 60%;
   margin: 0;
