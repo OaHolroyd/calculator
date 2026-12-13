@@ -15,7 +15,7 @@ const controls = {
     descriptions: ['exact or fraction', 'scientific', 'engineering', 'decimal'],
   },
   precision: {
-    id: 'display-precision', name: 'Display precision', labels: ['6 sig', '10 sig', '15 sig'],
+    id: 'display-precision', name: 'Display precision', labels: ['6 sf', '10 sf', '15 sf'],
     descriptions: ['6 significant digits', '10 significant digits', '15 significant digits'],
   },
   complexFormat: {
