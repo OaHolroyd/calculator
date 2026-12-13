@@ -11,6 +11,8 @@ npm ci
 npm run dev
 ```
 
+GitHub Actions runs the tests, type check, and production build on pull requests.
+
 ## Production build and offline check
 
 ```sh
