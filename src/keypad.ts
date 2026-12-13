@@ -261,7 +261,7 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void, onVariablesO
   const keypads = document.getElementById("keypads")!;
   const panels = document.getElementById("scientific-panels")!;
   const fixed = document.getElementById("fixed-keypad")!;
-  const variables = document.getElementById("panel-vars")!;
+  const symbols = document.getElementById("panel-symbols")!;
   const tabButtons: HTMLButtonElement[] = [];
   const panelElements: HTMLElement[] = [];
   let maxRows = 0;
@@ -278,7 +278,7 @@ export function renderKeypad(onKey: (key: EnabledKeyLabel) => void, onVariablesO
     addTab(title, panel);
   }
   const variablesIndex = tabButtons.length;
-  addTab("Vars", variables);
+  addTab("Symbols", symbols);
 
   /**
    * Create a tab linked to its accessible panel.

@@ -12,7 +12,7 @@ import { formatMathNotation } from './math-notation';
 export function configureVariablesPanel(
   memory: CalculatorMemory, onInsert: (key: VariableKey) => void, onChange: () => void,
 ): () => void {
-  const panel = document.querySelector<HTMLElement>('#panel-vars')!;
+  const panel = document.querySelector<HTMLElement>('#panel-symbols')!;
   const list = document.querySelector<HTMLUListElement>('#variable-list')!;
   const template = document.querySelector<HTMLTemplateElement>('#variable-row')!;
   const refreshRows = variableKeys.map(createRow);
