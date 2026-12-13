@@ -1,9 +1,11 @@
 import {
   cancelEvaluation, evaluateExpression,
-  type AngleUnit, type Answer, type EvaluationRequest, type EvaluationResponse,
+  type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
 import { isVariableKey, renderKeypad, type EnabledKeyLabel, type VariableKey } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
+import { configureSettingsBar, type SettingKey } from './settings-bar';
+import type { DisplayOptions, CalculatorSettings } from './settings';
 import './style.css';
 
 /** Expression saved while CALC collects values from the keypad. */
@@ -16,20 +18,22 @@ type PendingCalculation = {
   index: number;
 };
 
+/** Presentation currently applied to the answer on screen. */
+type AnswerMode = DisplayOptions['displayMode'] | 'factorize';
+
 const answerContinuations = new Set([
   '+', '−', '-', '×', '*', '÷', '/', '^', 'x²', 'x³', 'x⁻¹', 'x/y', '×10ⁿ', 'x!', '!', '%', '°', '∠',
 ]);
 
 const { expression, result } = configureMathDisplay();
-const angleButton = document.querySelector<HTMLButtonElement>('#angle-unit')!;
 const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
 const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
 const storedVariables: Partial<Record<VariableKey, Answer['value']>> = {};
-let angleUnit: AngleUnit = 'rad';
+let settings = configureSettingsBar(applySettings);
 let previousAnswer: Answer['value'] = 0;
 let displayedAnswer: Answer | undefined;
 let engineeringExponent: number | undefined;
-let showingDecimal = false;
+let answerMode: AnswerMode = settings.displayMode;
 let pendingStore: Answer['value'] | undefined;
 let offer: { latex: string; unknowns: readonly string[] } | undefined;
 let calculation: PendingCalculation | undefined;
@@ -48,7 +52,6 @@ expression.addEventListener('pointerup', resumeEditingExpression, { capture: tru
 expression.addEventListener('keydown', prepareKeyboardEntry, { capture: true });
 expression.addEventListener('beforeinput', handleBeforeExpressionInput, { capture: true });
 expression.addEventListener('input', handleExpressionInput);
-angleButton.addEventListener('click', toggleAngleUnit);
 document.querySelector<HTMLButtonElement>('#choose-calc')!.addEventListener('click', startCalculation);
 document.querySelector<HTMLButtonElement>('#choose-eval')!.addEventListener('click', evaluateSymbolically);
 document.addEventListener('selectstart', preventNativeSelection);
@@ -88,7 +91,7 @@ function handleKey(key: EnabledKeyLabel): void {
       advancedTab.click();
     }
   } else if (key === 'FACT' || key === 'ENG' || key === '<-' || key === 'frac/decimal') {
-    void formatDisplayedAnswer(key);
+    formatDisplayedAnswer(key);
   } else if (key === 'AC' && calculation) {
     evaluationRequest++;
     cancelEvaluation();
@@ -194,8 +197,11 @@ async function submitExpression(): Promise<void> {
   submittedExpression = expression.value;
   hideEvaluationChoices();
   clearResult();
-  const response = await runComputation({ operation: 'evaluate', latex, angleUnit, previousAnswer, variables: storedVariables });
-  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex);
+  const display = settings;
+  const response = await runComputation({
+    operation: 'evaluate', latex, angleUnit: settings.angleUnit, display, previousAnswer, variables: storedVariables,
+  });
+  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex, display);
 }
 
 /**
@@ -208,7 +214,7 @@ async function runComputation(request: EvaluationRequest): Promise<EvaluationRes
   setAnswerStatus('');
   const checkingTimer = window.setTimeout(showCheckingStatus, 300);
   try {
-    const response = await evaluateExpression(request);
+    const response = await evaluateExpression(request, settings.timeoutMs);
     if (generation !== evaluationRequest) return undefined;
     setAnswerStatus('');
     return response;
@@ -226,10 +232,11 @@ async function runComputation(request: EvaluationRequest): Promise<EvaluationRes
  * Display an expression result, its variable choices, or a calculation error.
  * @param response Current computation response.
  * @param latex Expression that produced the response.
+ * @param display Preferences used when formatting the response.
  */
-function publishResult(response: EvaluationResponse, latex: string): void {
+function publishResult(response: EvaluationResponse, latex: string, display: DisplayOptions): void {
   if (response.kind === 'answer') {
-    showAnswer(response.answer);
+    showAnswer(response.answer, display);
     return;
   }
   clearResult();
@@ -249,21 +256,26 @@ function publishResult(response: EvaluationResponse, latex: string): void {
 /**
  * Display a calculated answer and retain its exact value for Ans.
  * @param answer Calculator value and formatted LaTeX.
+ * @param display Preferences used to format the answer.
  */
-function showAnswer(answer: Answer): void {
+function showAnswer(answer: Answer, display: DisplayOptions): void {
   previousAnswer = answer.value;
   displayedAnswer = answer;
-  engineeringExponent = undefined;
-  showingDecimal = false;
-  showResult(result, answer.latex);
+  answerMode = settings.displayMode;
   updateAnswerKeys();
+  if (display.displayMode !== settings.displayMode || display.precision !== settings.precision ||
+    display.complexFormat !== settings.complexFormat) {
+    void applyAnswerFormat(answerMode);
+  } else {
+    engineeringExponent = answer.exponent;
+    showResult(result, answer.latex);
+  }
 }
 
 /** Clear the displayed result while retaining the previous answer. */
 function clearResult(): void {
   displayedAnswer = undefined;
   engineeringExponent = undefined;
-  showingDecimal = false;
   if (result.value) showResult(result);
   updateAnswerKeys();
 }
@@ -272,46 +284,46 @@ function clearResult(): void {
 function updateAnswerKeys(): void {
   storeButton.disabled = !displayedAnswer;
   factorizeButton.disabled = !displayedAnswer?.canFactorize;
-  decimalButton.disabled = !displayedAnswer?.canApproximate;
+  decimalButton.disabled = !displayedAnswer || (!displayedAnswer.canApproximate &&
+    (settings.complexFormat === 'rect' || displayedAnswer.canUseEngineering));
   engineeringButton.disabled = !displayedAnswer?.canUseEngineering;
   exponentButton.disabled = engineeringButton.disabled;
 }
 
 /**
- * Switch the answer display without changing the underlying value.
+ * Apply a keypad override to the current answer's display mode.
  * @param key Answer formatting control that was pressed.
- * @return Completion of the display update.
  */
-async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): Promise<void> {
-  const answer = displayedAnswer;
-  if (!answer) return;
-  if (key === 'frac/decimal' && showingDecimal) {
-    evaluationRequest++;
-    cancelEvaluation();
-    setAnswerStatus('');
-    showingDecimal = false;
-    engineeringExponent = undefined;
-    showResult(result, answer.latex);
-    updateAnswerKeys();
-    return;
-  }
-
-  let operation: EvaluationRequest;
+function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): void {
   if (key === 'FACT') {
-    operation = { operation: 'factorize', value: answer.value };
+    void applyAnswerFormat('factorize');
   } else if (key === 'frac/decimal') {
-    operation = { operation: 'decimal', value: answer.value };
+    void applyAnswerFormat(answerMode === 'dec' ? 'frac' : 'dec');
   } else {
     const exponent = engineeringExponent === undefined ? undefined
       : engineeringExponent + (key === 'ENG' ? -3 : 3);
-    operation = { operation: 'engineering', value: answer.value, exponent };
+    void applyAnswerFormat('eng', exponent);
   }
+}
 
-  const response = await runComputation(operation);
+/**
+ * Render the stored numeric answer in a requested form without reevaluating the input.
+ * @param mode Display mode or prime factorization.
+ * @param exponent Engineering exponent when shifting an existing display.
+ * @return Completion of the current display update.
+ */
+async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<void> {
+  const answer = displayedAnswer;
+  if (!answer) return;
+  const response = await runComputation({
+    operation: mode === 'factorize' ? 'factorize' : 'display',
+    value: answer.value, angleUnit: settings.angleUnit, exponent, approximate: answer.approximate,
+    display: { ...settings, displayMode: mode === 'factorize' ? settings.displayMode : mode },
+  });
   if (!response || answer !== displayedAnswer) return;
   if (response.kind === 'formatted') {
     engineeringExponent = response.exponent;
-    showingDecimal = key === 'frac/decimal';
+    answerMode = mode;
     showResult(result, response.latex);
     updateAnswerKeys();
   } else if (response.kind === 'error') {
@@ -335,8 +347,11 @@ async function evaluateSymbolically(): Promise<void> {
   hideEvaluationChoices();
   expression.focus();
   submittedExpression = expression.value;
-  const response = await runComputation({ operation: 'symbolic', latex, angleUnit, previousAnswer, variables: storedVariables });
-  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex);
+  const display = settings;
+  const response = await runComputation({
+    operation: 'symbolic', latex, angleUnit: settings.angleUnit, display, previousAnswer, variables: storedVariables,
+  });
+  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex, display);
 }
 
 /** Save the original expression and switch the mathfield to the first CALC prompt. */
@@ -370,8 +385,9 @@ async function acceptVariableValue(latex: string): Promise<void> {
   const name = current.unknowns[current.index];
   const last = current.index === current.unknowns.length - 1;
   submittedExpression = expression.value;
+  const display = settings;
   const response = await runComputation({
-    operation: 'calculate', latex, angleUnit, previousAnswer,
+    operation: 'calculate', latex, angleUnit: settings.angleUnit, display, previousAnswer,
     variables: { ...storedVariables, ...current.values },
     finalAssignment: last ? { name, latex: current.latex } : undefined,
   });
@@ -383,7 +399,7 @@ async function acceptVariableValue(latex: string): Promise<void> {
   } else if (last) {
     restoreCalculation();
     submittedExpression = expression.value;
-    publishResult(response, current.latex);
+    publishResult(response, current.latex, display);
   } else if (response.kind === 'answer') {
     current.values[name] = response.answer.value;
     current.index++;
@@ -404,17 +420,25 @@ function restoreCalculation(): void {
   setAnswerStatus('');
 }
 
-/** Switch the angle unit and update the indicator and its accessible name. */
-function toggleAngleUnit(): void {
-  evaluationRequest++;
-  cancelEvaluation();
-  if (calculation) promptForVariable();
-  else if (answerStatus.textContent === 'Checking expression…') setAnswerStatus('');
-  angleUnit = angleUnit === 'rad' ? 'deg' : 'rad';
-  angleButton.textContent = angleUnit.toUpperCase();
-  angleButton.setAttribute('aria-label', angleUnit === 'rad'
-    ? 'Angle unit: radians. Switch to degrees'
-    : 'Angle unit: degrees. Switch to radians');
+/**
+ * Apply a setting and refresh the current answer when its presentation changes.
+ * @param next Updated preferences from the settings bar.
+ * @param key Preference that changed.
+ */
+function applySettings(next: CalculatorSettings, key: SettingKey): void {
+  settings = next;
+  if (key === 'timeoutMs') return;
+  if (key === 'angleUnit') {
+    evaluationRequest++;
+    cancelEvaluation();
+    if (calculation) promptForVariable();
+    else if (answerStatus.textContent === 'Checking expression…') setAnswerStatus('');
+    if (settings.complexFormat !== 'polar' || displayedAnswer?.canUseEngineering !== false) return;
+  }
+  if (!displayedAnswer) return;
+  if (pendingStore !== undefined) finishStore();
+  updateAnswerKeys();
+  void applyAnswerFormat(key === 'angleUnit' ? answerMode : settings.displayMode);
 }
 
 /**

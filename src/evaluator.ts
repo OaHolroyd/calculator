@@ -1,13 +1,14 @@
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
+import { defaultSettings, type CalculatorSettings, type DisplayOptions } from './settings.ts';
 
 /** Angle unit used for trigonometric and polar expressions. */
-export type AngleUnit = 'rad' | 'deg';
+export type AngleUnit = CalculatorSettings['angleUnit'];
 
 /** Exact or full-precision values available to the calculator. */
 export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>>>;
 
 /** Input and bindings for a calculation submitted to the worker. */
-export type EvaluationRequest = {
+export type EvaluationRequest = { display?: DisplayOptions } & ({
   operation: 'evaluate' | 'symbolic' | 'calculate';
   latex: string;
   angleUnit: AngleUnit;
@@ -15,15 +16,19 @@ export type EvaluationRequest = {
   variables: VariableValues;
   finalAssignment?: { name: string; latex: string };
 } | {
-  operation: 'decimal' | 'factorize' | 'engineering';
+  operation: 'display' | 'decimal' | 'factorize' | 'engineering';
   value: MathJsonExpression;
+  angleUnit?: AngleUnit;
   exponent?: number;
-};
+  approximate?: boolean;
+});
 
 /** A reusable value and its default display form. */
 export type Answer = {
   value: MathJsonExpression;
   latex: string;
+  exponent?: number;
+  approximate: boolean;
   canApproximate: boolean;
   canFactorize: boolean;
   canUseEngineering: boolean;
@@ -38,7 +43,6 @@ export type EvaluationResponse =
   | { kind: 'formatted'; latex: string; exponent?: number }
   | { kind: 'error'; message: string };
 
-const calculationTimeoutMs = 5000;
 let worker: Worker | undefined;
 let cancelPending: (() => void) | undefined;
 
@@ -50,9 +54,12 @@ export function cancelEvaluation(): void {
 /**
  * Run a calculation off the UI thread and enforce its deadline, including startup.
  * @param request Input to evaluate.
+ * @param timeoutMs Deadline in milliseconds, or null to run until completion or cancellation.
  * @return The worker response or a displayable failure.
  */
-export function evaluateExpression(request: EvaluationRequest): Promise<EvaluationResponse> {
+export function evaluateExpression(
+  request: EvaluationRequest, timeoutMs = defaultSettings.timeoutMs,
+): Promise<EvaluationResponse> {
   const started = performance.now();
   cancelEvaluation();
   return new Promise(run);
@@ -70,8 +77,8 @@ export function evaluateExpression(request: EvaluationRequest): Promise<Evaluati
       return;
     }
 
-    const remaining = calculationTimeoutMs - (performance.now() - started);
-    const timer = setTimeout(timeout, Math.max(remaining, 0));
+    const timer = timeoutMs === null ? undefined
+      : setTimeout(timeout, Math.max(timeoutMs - (performance.now() - started), 0));
     cancelPending = cancel;
     active.addEventListener('message', receive);
     active.addEventListener('error', fail);
@@ -87,7 +94,7 @@ export function evaluateExpression(request: EvaluationRequest): Promise<Evaluati
      * @param terminate Whether to stop the worker before it can handle another request.
      */
     function finish(response: EvaluationResponse, terminate = false): void {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       active.removeEventListener('message', receive);
       active.removeEventListener('error', fail);
       cancelPending = undefined;
@@ -118,7 +125,7 @@ export function evaluateExpression(request: EvaluationRequest): Promise<Evaluati
      * @param event Worker message carrying the result.
      */
     function receive(event: MessageEvent<EvaluationResponse>): void {
-      if (performance.now() - started >= calculationTimeoutMs) timeout();
+      if (timeoutMs !== null && performance.now() - started >= timeoutMs) timeout();
       else finish(event.data);
     }
   }

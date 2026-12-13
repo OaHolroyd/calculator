@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compute } from '../src/compute.ts';
+import { defaultSettings } from '../src/settings.ts';
 
 /**
  * Evaluate input with the calculator's default bindings.
@@ -29,6 +30,7 @@ test('applies angle units and calculator function conventions', scientificFuncti
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
 test('tries exact calculus before displaying a single numerical estimate', calculus);
 test('formats an answer without changing its underlying value', answerFormats);
+test('applies display settings to new and existing numeric answers', displaySettings);
 test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */
@@ -46,6 +48,7 @@ function exactNumbers() {
 /** Verify explicit angles, inverse trig, polar input, modulo, and random bounds. */
 function scientificFunctions() {
   expectAnswer('\\sin(30)', '\\frac{1}{2}', { angleUnit: 'deg' });
+  expectAnswer('\\sin(50)', '\\frac{\\sqrt{2}}{2}', { angleUnit: 'grad' });
   expectAnswer('\\sin(30^{\\circ})', '\\frac{1}{2}');
   expectAnswer('\\operatorname{atan2}(1,-1)', '\\frac{3\\pi}{4}');
   expectAnswer('2\\angle30', '\\sqrt{3}+\\imaginaryI', { angleUnit: 'deg' });
@@ -60,6 +63,33 @@ function scientificFunctions() {
   expectAnswer('\\operatorname{nPr}(5,2)', '20');
   expectAnswer('\\Gamma(5)', '24');
   expectAnswer('\\operatorname{erfc}(1)', '0.1572992071');
+}
+
+/** Verify notation, significant digits, polar conversion, and exact answer reuse. */
+function displaySettings() {
+  const approximate = { ...defaultSettings, displayMode: 'dec', precision: 6 };
+  const third = calculate('1/3', { display: approximate }).answer;
+  assert.equal(third.latex, '0.333333');
+  assert.deepEqual(third.value, ['Rational', 1, 3]);
+  expectAnswer('1/3', '0.333333333333333', { display: { ...approximate, precision: 15 } });
+  expectAnswer('0.0001234', '1.234\\times 10^{-4}', { display: { ...approximate, displayMode: 'sci' } });
+  expectAnswer('0.0001234', '123.4\\times 10^{-6}', { display: { ...approximate, displayMode: 'eng' } });
+  expectAnswer('0', '0\\times 10^{0}', { display: { ...approximate, displayMode: 'sci' } });
+  expectAnswer('999999.9', '1\\times 10^{6}', { display: { ...approximate, displayMode: 'sci' } });
+  expectAnswer('1-2i', '1\\times 10^{0}-2\\times 10^{0}\\imaginaryI', {
+    display: { ...approximate, displayMode: 'sci' },
+  });
+
+  const polar = { ...defaultSettings, complexFormat: 'polar' };
+  const complex = calculate('1+i', { display: polar }).answer;
+  assert.equal(complex.latex, '\\sqrt{2}\\angle \\frac{\\pi}{4}');
+  assert.deepEqual(complex.value, ['Complex', 1, 1]);
+  const request = { operation: 'display', value: complex.value, display: polar };
+  assert.deepEqual(compute({ ...request, angleUnit: 'grad' }), { kind: 'formatted', latex: '\\sqrt{2}\\angle 50' });
+  assert.deepEqual(compute({ ...request, angleUnit: 'deg' }), { kind: 'formatted', latex: '\\sqrt{2}\\angle 45' });
+  assert.deepEqual(compute({ ...request, display: defaultSettings }), { kind: 'formatted', latex: '1+\\imaginaryI' });
+  expectAnswer('1+2i', '\\sqrt{5}\\angle 70.48327647', { angleUnit: 'grad', display: polar });
+  expectAnswer('\\operatorname{Ans}-i', '1', { previousAnswer: complex.value, display: polar });
 }
 
 /** Verify exact reuse, missing variable detection, and rejection of bad inputs. */
