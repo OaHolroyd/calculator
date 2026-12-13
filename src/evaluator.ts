@@ -1,85 +1,125 @@
-import type { ComputeEngine } from '@cortex-js/compute-engine';
+import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 
 /** Angle unit used for trigonometric and polar expressions. */
 export type AngleUnit = 'rad' | 'deg';
 
-/** Operations that take the current expression as input. */
-export type ExpressionOperation = 'evaluate' | 'calc' | 'eval';
+/** Exact or full-precision values available to the calculator. */
+export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>>>;
 
-/** Numeric values available for free symbols in an expression. */
-export type VariableValues = Readonly<Partial<Record<string, number>>>;
-
-/** Expression operation with its calculator state, or prime factorization of an answer. */
+/** Input and bindings for a calculation submitted to the worker. */
 export type EvaluationRequest = {
-  operation: ExpressionOperation;
+  operation: 'evaluate' | 'symbolic' | 'calculate';
   latex: string;
   angleUnit: AngleUnit;
-  previousAnswer: number;
+  previousAnswer: MathJsonExpression;
   variables: VariableValues;
+  finalAssignment?: { name: string; latex: string };
 } | {
-  operation: 'factorize';
-  answer: number;
+  operation: 'decimal' | 'factorize' | 'engineering';
+  value: MathJsonExpression;
+  exponent?: number;
 };
 
-let engine: ComputeEngine | undefined;
-let engineLoad: Promise<ComputeEngine> | undefined;
+/** A reusable value and its default display form. */
+export type Answer = {
+  value: MathJsonExpression;
+  latex: string;
+  canApproximate: boolean;
+  canFactorize: boolean;
+  canUseEngineering: boolean;
+};
 
-/**
- * Load the parser on the first evaluation request.
- * @return The calculator's Compute Engine instance.
- */
-function loadEngine(): Promise<ComputeEngine> {
-  if (engine) return Promise.resolve(engine);
-  engineLoad ??= import('@cortex-js/compute-engine').then(createEngine);
-  return engineLoad;
+/** A calculation result, a request for variable values, or a displayable error. */
+export type EvaluationResponse =
+  | { kind: 'answer'; answer: Answer }
+  | { kind: 'symbolic'; latex: string }
+  | { kind: 'variables'; names: readonly string[] }
+  | { kind: 'invalid-variable' }
+  | { kind: 'formatted'; latex: string; exponent?: number }
+  | { kind: 'error'; message: string };
+
+const calculationTimeoutMs = 5000;
+let worker: Worker | undefined;
+let cancelPending: (() => void) | undefined;
+
+/** Stop any pending calculation so obsolete work releases the worker. */
+export function cancelEvaluation(): void {
+  cancelPending?.();
 }
 
 /**
- * Initialize the parser once its module is available.
- * @param module Loaded Compute Engine module.
- * @return The engine shared by later CALC prompts.
+ * Run a calculation off the UI thread and enforce its deadline, including startup.
+ * @param request Input to evaluate.
+ * @return The worker response or a displayable failure.
  */
-function createEngine(module: typeof import('@cortex-js/compute-engine')): ComputeEngine {
-  engine = new module.ComputeEngine();
-  return engine;
-}
+export function evaluateExpression(request: EvaluationRequest): Promise<EvaluationResponse> {
+  const started = performance.now();
+  cancelEvaluation();
+  return new Promise(run);
 
-/**
- * Find free symbols that need a value before numeric evaluation.
- * @param latex Expression coming from the calculator's editor.
- * @param variables Stored calculator variables.
- * @return Names of free symbols with no stored value.
- */
-export async function unresolvedVariables(latex: string, variables: VariableValues): Promise<readonly string[]> {
-  const parser = await loadEngine();
-  const expression = parser.parse(latex, { speculative: true });
-  if (!expression.isValid) return [];
-  return expression.freeVariables.filter((name) => name !== 'Ans' && !Object.hasOwn(variables, name));
-}
+  /**
+   * Start one worker request and watch its deadline.
+   * @param resolve Callback that delivers the request outcome.
+   */
+  function run(resolve: (response: EvaluationResponse) => void): void {
+    let active: Worker;
+    try {
+      active = worker ??= new Worker(new URL('./compute-worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      resolve({ kind: 'error', message: 'Could not start the calculator' });
+      return;
+    }
 
-/**
- * Read a finite, real value entered in a CALC prompt.
- * @param latex LaTeX entered for the current variable.
- * @param variables Stored or already entered variable values.
- * @param previousAnswer Value of Ans when CALC started.
- * @return The entered number, or undefined if it cannot be resolved to one.
- */
-export function parseVariableValue(latex: string, variables: VariableValues, previousAnswer: number): number | undefined {
-  if (!engine) return undefined;
-  const expression = engine.parse(latex, { speculative: true });
-  if (!expression.isValid) return undefined;
-  const values = { ...variables, Ans: previousAnswer };
-  if (expression.freeVariables.some((name) => !Object.hasOwn(values, name))) return undefined;
-  const value = expression.subs(values).N();
-  if (value.isNumber && value.im === 0 && Number.isFinite(value.re)) return value.re;
-  return undefined;
-}
+    const remaining = calculationTimeoutMs - (performance.now() - started);
+    const timer = setTimeout(timeout, Math.max(remaining, 0));
+    cancelPending = cancel;
+    active.addEventListener('message', receive);
+    active.addEventListener('error', fail);
+    try {
+      active.postMessage(request);
+    } catch {
+      fail();
+    }
 
-/**
- * Return the placeholder value for a calculation action.
- * @param _request Expression or answer reserved for the real evaluator.
- * @return The fixed result of 42.
- */
-export function evaluateExpression(_request: EvaluationRequest): number {
-  return 42;
+    /**
+     * Release the listeners and resolve the active request.
+     * @param response Outcome to deliver.
+     * @param terminate Whether to stop the worker before it can handle another request.
+     */
+    function finish(response: EvaluationResponse, terminate = false): void {
+      clearTimeout(timer);
+      active.removeEventListener('message', receive);
+      active.removeEventListener('error', fail);
+      cancelPending = undefined;
+      if (terminate) {
+        active.terminate();
+        worker = undefined;
+      }
+      resolve(response);
+    }
+
+    /** Terminate a worker that ran past the calculation deadline. */
+    function timeout(): void {
+      finish({ kind: 'error', message: 'Calculation timed out' }, true);
+    }
+
+    /** Stop a request superseded by an edit or a new calculation. */
+    function cancel(): void {
+      finish({ kind: 'error', message: 'Calculation canceled' }, true);
+    }
+
+    /** Replace a worker that could not complete its request. */
+    function fail(): void {
+      finish({ kind: 'error', message: 'Could not complete the calculation' }, true);
+    }
+
+    /**
+     * Resolve a worker response that arrived within the deadline.
+     * @param event Worker message carrying the result.
+     */
+    function receive(event: MessageEvent<EvaluationResponse>): void {
+      if (performance.now() - started >= calculationTimeoutMs) timeout();
+      else finish(event.data);
+    }
+  }
 }

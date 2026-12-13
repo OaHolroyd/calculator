@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compute } from '../src/compute.ts';
+
+/**
+ * Evaluate input with the calculator's default bindings.
+ * @param {string} latex The expression to calculate.
+ * @param {object} options Overrides for the angle or variable state.
+ * @return {object} The calculation response.
+ */
+function calculate(latex, options = {}) {
+  return compute({ operation: 'evaluate', latex, angleUnit: 'rad', previousAnswer: 0, variables: {}, ...options });
+}
+
+/**
+ * Check the answer shown for a numeric expression.
+ * @param {string} latex The expression to calculate.
+ * @param {string} expected Expected display LaTeX.
+ * @param {object} options Overrides for the calculation state.
+ */
+function expectAnswer(latex, expected, options) {
+  const response = calculate(latex, options);
+  assert.equal(response.kind, 'answer', JSON.stringify(response));
+  assert.equal(response.answer.latex, expected);
+}
+
+test('evaluates exact numbers and formats approximations', exactNumbers);
+test('applies angle units and calculator function conventions', scientificFunctions);
+test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
+test('tries exact calculus before displaying a single numerical estimate', calculus);
+test('formats an answer without changing its underlying value', answerFormats);
+test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
+
+/** Verify exact arithmetic, decimal inputs, and bounded display precision. */
+function exactNumbers() {
+  expectAnswer('1+2', '3');
+  expectAnswer('9\\div6', '\\frac{3}{2}');
+  expectAnswer('0.5+0.25', '\\frac{3}{4}');
+  expectAnswer('1.5\\times 10^{-3}', '\\frac{3}{2000}');
+  expectAnswer('\\sqrt{8}', '2\\sqrt{2}');
+  expectAnswer('\\frac{\\pi}{4}', '\\frac{\\pi}{4}');
+  expectAnswer('\\sqrt{-1}', '\\imaginaryI');
+  expectAnswer('\\sin(1)', '0.8414709848');
+}
+
+/** Verify explicit angles, inverse trig, polar input, modulo, and random bounds. */
+function scientificFunctions() {
+  expectAnswer('\\sin(30)', '\\frac{1}{2}', { angleUnit: 'deg' });
+  expectAnswer('\\sin(30^{\\circ})', '\\frac{1}{2}');
+  expectAnswer('\\operatorname{atan2}(1,-1)', '\\frac{3\\pi}{4}');
+  expectAnswer('2\\angle30', '\\sqrt{3}+\\imaginaryI', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{sinc}(0)', '1', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{sinc}(2)', '0.4546487134', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{mod}(-7,-3)', '2');
+  expectAnswer('\\operatorname{randInt}(4,4)', '4');
+  const random = calculate('\\operatorname{\\mathrm{randInt}}\\left(1,10\\right)');
+  assert.equal(random.kind, 'answer');
+  assert.ok(Number.isInteger(random.answer.value) && random.answer.value >= 1 && random.answer.value <= 10);
+  expectAnswer('\\operatorname{\\mathrm{atan2}}\\left(1,-1\\right)', '\\frac{3\\pi}{4}');
+  expectAnswer('\\operatorname{nPr}(5,2)', '20');
+  expectAnswer('\\Gamma(5)', '24');
+  expectAnswer('\\operatorname{erfc}(1)', '0.1572992071');
+}
+
+/** Verify exact reuse, missing variable detection, and rejection of bad inputs. */
+function bindingsAndErrors() {
+  expectAnswer('\\operatorname{Ans}\\times 3', '1', { previousAnswer: ['Rational', 1, 3] });
+  expectAnswer('2A', '\\frac{2}{3}', { variables: { A: ['Rational', 1, 3] } });
+  assert.deepEqual(calculate('A+x'), { kind: 'variables', names: ['A', 'x'] });
+  assert.deepEqual(calculate('\\frac{1}{\\placeholder{}}'), { kind: 'error', message: 'Incomplete expression' });
+  for (const latex of ['1\\div0', '1+', '\\operatorname{randInt}(4,3)']) {
+    assert.equal(calculate(latex).kind, 'error');
+  }
+}
+
+/** Verify exact calculus templates, numerical fallback, and divergent integrals. */
+function calculus() {
+  expectAnswer('\\int_{0}^{1}{x^2}\\,\\mathrm{d}x', '\\frac{1}{3}');
+  expectAnswer('\\int_{0}^{1}{e^{-x^2}}\\,\\mathrm{d}x', '\\approx 0.7468241328');
+  expectAnswer('2\\int_{0}^{1}{e^{-x^4}}\\,\\mathrm{d}x', '\\approx 1.68967719');
+  expectAnswer('\\left.\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left(x^2\\right)\\right|_{x=3}', '6');
+  expectAnswer('\\sum_{x=1}^{4}{x}', '10', { variables: { x: 80 } });
+  expectAnswer('\\prod_{x=1}^{4}{x}', '24');
+  expectAnswer('\\lim_{x\\to0}{\\frac{\\sin(x)}{x}}', '1');
+  assert.deepEqual(calculate('\\int_{0}^{1}{1/x}\\,\\mathrm{d}x'), { kind: 'error', message: 'Math error' });
+}
+
+/** Verify answer display conversions and which answers can use them. */
+function answerFormats() {
+  const fraction = calculate('9\\div6').answer;
+  assert.equal(fraction.canApproximate, true);
+  assert.deepEqual(compute({ operation: 'decimal', value: fraction.value }), { kind: 'formatted', latex: '1.5' });
+  assert.deepEqual(fraction.value, ['Rational', 3, 2]);
+  assert.equal(calculate('1').answer.canApproximate, false);
+  assert.equal(calculate('1+i').answer.canApproximate, false);
+  assert.equal(calculate('1+i').answer.canUseEngineering, false);
+  assert.equal(calculate('\\sin(1)').answer.canApproximate, false);
+  for (const latex of ['-1', '0', '1']) assert.equal(calculate(latex).answer.canFactorize, false);
+  assert.deepEqual(compute({ operation: 'factorize', value: -12 }), { kind: 'formatted', latex: '-1\\times 2^{2}\\times 3' });
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234 }),
+    { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 6 }),
+    { kind: 'formatted', latex: '0.001234\\times 10^{6}', exponent: 6 });
+  assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
+    { kind: 'formatted', latex: '1234\\times 10^{0}', exponent: 0 });
+}
+
+/** Verify CALC assignments, their lifetime, and exact symbolic evaluation. */
+function variableOperations() {
+  const response = calculate('1/3', {
+    operation: 'calculate', finalAssignment: { name: 'x', latex: 'x/2' },
+  });
+  assert.equal(response.kind, 'answer');
+  assert.equal(response.answer.latex, '\\frac{1}{6}');
+  const complex = calculate('1+i', {
+    operation: 'calculate', finalAssignment: { name: 'x', latex: 'x^2' },
+  });
+  assert.equal(complex.kind, 'answer');
+  assert.equal(complex.answer.latex, '2\\imaginaryI');
+  assert.deepEqual(calculate('x/2'), { kind: 'variables', names: ['x'] });
+  assert.deepEqual(calculate('1/0', { operation: 'calculate' }), { kind: 'invalid-variable' });
+  assert.deepEqual(calculate('A x + x', { operation: 'symbolic', variables: { A: ['Rational', 1, 2] } }),
+    { kind: 'symbolic', latex: '\\frac{3x}{2}' });
+  expectAnswer('x-x', '0', { operation: 'symbolic' });
+}

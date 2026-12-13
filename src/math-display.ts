@@ -5,7 +5,7 @@ import { configureTemplateEditing, insertTemplate } from './math-templates';
 const sansSerif = { fontFamily: 'sans-serif' } as const;
 
 /** Keypad actions handled by the MathLive editor. */
-export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO'>;
+export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'ENG' | '<-' | 'frac/decimal'>;
 
 const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   '0': '0',
@@ -34,7 +34,7 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   '+': '+',
   '−': '-',
   '.': '.',
-  '(-)': '-',
+  '(-)': '\\class{calculator-unary-minus}{-}',
   ANS: '\\operatorname{Ans}',
   'x²': '#@^2',
   'x³': '#@^3',
@@ -113,6 +113,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
     const style = document.createElement('style');
     style.textContent = `
       .ML__op-group .ML__cmr { font-family: var(--calculator-font); }
+      .calculator-unary-minus { display: inline-block; transform: scaleX(0.65); }
 
       :host([data-placeholder-selected]) .ML__selection { visibility: hidden; }
 
@@ -213,10 +214,10 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
 }
 
 /**
- * Show a numeric result in the read-only mathfield, or empty it if omitted.
+ * Show formatted LaTeX in the read-only mathfield, or clear it if omitted.
  * @param result Mathfield that displays the result.
- * @param value Evaluation result to display.
+ * @param latex Evaluation result to display.
  */
-export function showResult(result: MathfieldElement, value?: number): void {
-  result.setValue(value === undefined ? '' : `\\mathsf{${value}}`, { silenceNotifications: true });
+export function showResult(result: MathfieldElement, latex?: string): void {
+  result.setValue(latex === undefined ? '' : `\\mathsf{${latex}}`, { silenceNotifications: true });
 }

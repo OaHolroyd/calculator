@@ -1,14 +1,14 @@
 import { convertLatexToMarkup } from "mathlive";
 import "mathlive/static.css";
 
-const answerFormatKeys = ["ENG", "<-", "frac/decimal"] as const;
+const answerKeys = ["ENG", "<-", "frac/decimal", "FACT", "STO"] as const;
 const variableKeys = ["A", "B", "C", "D", "E", "F"] as const;
 
 /** Name of a calculator variable that can hold a stored answer. */
 export type VariableKey = (typeof variableKeys)[number];
 
 const fixedRows = [
-  [...answerFormatKeys, "FACT", "STO", "DEL", "AC"],
+  [...answerKeys, "DEL", "AC"],
   ["7", "8", "9", "(", ")"],
   ["4", "5", "6", "×", "÷"],
   ["1", "2", "3", "+", "−"],
@@ -38,16 +38,10 @@ const scientificRows = {
   ],
 } as const;
 
-/** Identifier for a key in the calculator layout. */
-type KeyLabel =
+/** Key identifier dispatched by the calculator keypad. */
+export type EnabledKeyLabel =
   | (typeof fixedRows)[number][number]
   | (typeof scientificRows)[keyof typeof scientificRows][number][number];
-
-/** Key identifier with an implemented calculator action. */
-export type EnabledKeyLabel = Exclude<
-  KeyLabel,
-  (typeof answerFormatKeys)[number]
->;
 
 /**
  * Determine whether a key names a variable that can store a result.
@@ -58,8 +52,8 @@ export function isVariableKey(key: EnabledKeyLabel): key is VariableKey {
   return variableKeys.some((variable) => variable === key);
 }
 
-const disabledKeys = new Set<KeyLabel>(answerFormatKeys);
-const textKeyLabels = new Set<KeyLabel>([
+const keysRequiringAnswer = new Set<EnabledKeyLabel>(answerKeys);
+const textKeyLabels = new Set<EnabledKeyLabel>([
   "ENG",
   "FACT",
   "STO",
@@ -68,11 +62,12 @@ const textKeyLabels = new Set<KeyLabel>([
   "ANS",
 ]);
 
-const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
+const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   "<-": "\\leftarrow",
   "×": "\\times",
   "÷": "\\div",
   "−": "-",
+  "(-)": "(\\class{calculator-unary-minus}{-})",
   "x/y": "\\frac{x}{y}",
   "^": "x^y",
   "x²": "x^2",
@@ -133,7 +128,7 @@ const keyLabelLatex: Partial<Record<KeyLabel, string>> = {
   erfc: "\\operatorname{erfc}",
 };
 
-const keyNames: Partial<Record<KeyLabel, string>> = {
+const keyNames: Partial<Record<EnabledKeyLabel, string>> = {
   "x/y": "Fraction",
   "^": "Power",
   i: "Imaginary unit",
@@ -203,22 +198,13 @@ const keyNames: Partial<Record<KeyLabel, string>> = {
 };
 
 /**
- * Check whether a keypad label has an action in the current calculator.
- * @param label Label to check.
- * @return Whether the key can dispatch an action.
- */
-function isEnabledKey(label: KeyLabel): label is EnabledKeyLabel {
-  return !disabledKeys.has(label);
-}
-
-/**
- * Build a labeled calculator key and disable actions that need an answer or are unavailable.
+ * Build a labeled calculator key and disable actions that need an answer.
  * @param label Key to render.
  * @param onKey Callback to run when the key is pressed.
  * @return Button ready to add to a keypad.
  */
 function createKey(
-  label: KeyLabel,
+  label: EnabledKeyLabel,
   onKey: (key: EnabledKeyLabel) => void,
 ): HTMLButtonElement {
   const button = document.createElement("button");
@@ -243,18 +229,14 @@ function createKey(
     );
     button.append(math);
   }
-  if (isEnabledKey(label)) {
-    button.disabled = label === "FACT" || label === "STO";
-    const enabledLabel = label;
-    /** Dispatch this calculator key. */
-    function handleKeyClick(): void {
-      onKey(enabledLabel);
-    }
-    button.addEventListener("click", handleKeyClick);
-  } else {
-    button.disabled = true;
-  }
+  button.disabled = keysRequiringAnswer.has(label);
+  button.addEventListener("click", handleKeyClick);
   return button;
+
+  /** Dispatch this calculator key. */
+  function handleKeyClick(): void {
+    onKey(label);
+  }
 }
 
 /**
@@ -265,7 +247,7 @@ function createKey(
  */
 function renderRows(
   container: HTMLElement,
-  rows: readonly (readonly KeyLabel[])[],
+  rows: readonly (readonly EnabledKeyLabel[])[],
   onKey: (key: EnabledKeyLabel) => void,
 ): void {
   for (const row of rows) {
