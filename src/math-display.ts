@@ -9,7 +9,7 @@ const sansSerif = { fontFamily: 'sans-serif' } as const;
 /** Keypad actions handled by the MathLive editor. */
 export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'VARS' | 'ENG' | '<-' | 'frac/decimal'>;
 
-const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
+const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string> = {
   '0': '0',
   '1': '1',
   '2': '2',
@@ -29,8 +29,6 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   'x/y': '\\frac{#@}{#?}',
   '^': '#@^{#?}',
   i: 'i',
-  '(': '(',
-  ')': ')',
   '×': '\\times',
   '÷': '\\div',
   '+': '+',
@@ -145,7 +143,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
     `;
     field.shadowRoot?.append(style);
   }
-  expression.smartFence = false;
+  expression.smartFence = true;
   expression.letterShapeStyle = 'upright';
   expression.menuItems = [];
   expression.onInsertStyle = mathFont;
@@ -202,6 +200,8 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
     expression.executeCommand('deleteAll');
   } else if (key === 'DEL') {
     expression.executeCommand('deleteBackward');
+  } else if (key === '(' || key === ')') {
+    expression.executeCommand(['typedText', key, { focus: false, feedback: false, simulateKeystroke: true }]);
   } else {
     const latex = keyLatex[key];
     if (key === 'rand' || /#[0@?]/.test(latex)) {
