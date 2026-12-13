@@ -1,6 +1,6 @@
 import {
   cancelEvaluation, evaluateExpression,
-  type AngleUnit, type Answer, type EvaluationRequest,
+  type AngleUnit, type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
 import { isVariableKey, renderKeypad, type EnabledKeyLabel, type VariableKey } from './keypad';
 import { configureMathDisplay, editExpression, showResult } from './math-display';
@@ -85,6 +85,9 @@ function handleKey(key: EnabledKeyLabel): void {
   } else if (key === 'FACT' || key === 'ENG' || key === '<-' || key === 'frac/decimal') {
     void formatDisplayedAnswer(key);
   } else if (key === 'AC' && calculation) {
+    evaluationRequest++;
+    cancelEvaluation();
+    submittedExpression = undefined;
     restoreCalculation();
   } else {
     if (key !== 'AC' && key !== 'DEL') startNewExpression();
@@ -164,35 +167,57 @@ async function submitExpression(): Promise<void> {
     return;
   }
   if (!latex) return;
-  const request = ++evaluationRequest;
   submittedExpression = expression.value;
   hideEvaluationChoices();
   clearResult();
+  const response = await runComputation({ operation: 'evaluate', latex, angleUnit, previousAnswer, variables: storedVariables });
+  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex);
+}
+
+/**
+ * Run one computation and suppress progress or results superseded by later input.
+ * @param request Operation and its calculator state.
+ * @return The response if it still belongs to the current computation.
+ */
+async function runComputation(request: EvaluationRequest): Promise<EvaluationResponse | undefined> {
+  const generation = ++evaluationRequest;
   answerStatus.textContent = '';
   const checkingTimer = window.setTimeout(showCheckingStatus, 300);
   try {
-    const response = await evaluateExpression({ operation: 'evaluate', latex, angleUnit, previousAnswer, variables: storedVariables });
-    if (request !== evaluationRequest || latex !== expression.getValue('latex-unstyled').trim()) return;
+    const response = await evaluateExpression(request);
+    if (generation !== evaluationRequest) return undefined;
     answerStatus.textContent = '';
-    if (response.kind === 'answer') {
-      showAnswer(response.answer);
-    } else {
-      submittedExpression = undefined;
-      clearResult();
-      if (response.kind === 'variables') {
-        offer = { latex, unknowns: response.names };
-        choices.hidden = false;
-      } else if (response.kind === 'error') {
-        answerStatus.textContent = response.message;
-      }
-    }
+    return response;
   } finally {
     window.clearTimeout(checkingTimer);
   }
 
   /** Show progress only if the current computation takes long enough. */
   function showCheckingStatus(): void {
-    if (request === evaluationRequest) answerStatus.textContent = 'Checking expression…';
+    if (generation === evaluationRequest) answerStatus.textContent = 'Checking expression…';
+  }
+}
+
+/**
+ * Display an expression result, its variable choices, or a calculation error.
+ * @param response Current computation response.
+ * @param latex Expression that produced the response.
+ */
+function publishResult(response: EvaluationResponse, latex: string): void {
+  if (response.kind === 'answer') {
+    showAnswer(response.answer);
+    return;
+  }
+  clearResult();
+  submittedExpression = undefined;
+  if (response.kind === 'symbolic') {
+    submittedExpression = expression.value;
+    showResult(result, response.latex);
+  } else if (response.kind === 'variables') {
+    offer = { latex, unknowns: response.names };
+    choices.hidden = false;
+  } else if (response.kind === 'error') {
+    answerStatus.textContent = response.message;
   }
 }
 
@@ -231,14 +256,15 @@ function updateAnswerKeys(): void {
 /**
  * Switch the answer display without changing the underlying value.
  * @param key Answer formatting control that was pressed.
+ * @return Completion of the display update.
  */
 async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): Promise<void> {
   const answer = displayedAnswer;
   if (!answer) return;
-  const request = ++evaluationRequest;
-  answerStatus.textContent = '';
   if (key === 'frac/decimal' && showingDecimal) {
+    evaluationRequest++;
     cancelEvaluation();
+    answerStatus.textContent = '';
     showingDecimal = false;
     engineeringExponent = undefined;
     showResult(result, answer.latex);
@@ -257,8 +283,8 @@ async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'
     operation = { operation: 'engineering', value: answer.value, exponent };
   }
 
-  const response = await evaluateExpression(operation);
-  if (request !== evaluationRequest || answer !== displayedAnswer) return;
+  const response = await runComputation(operation);
+  if (!response || answer !== displayedAnswer) return;
   if (response.kind === 'formatted') {
     engineeringExponent = response.exponent;
     showingDecimal = key === 'frac/decimal';
@@ -275,9 +301,18 @@ function hideEvaluationChoices(): void {
   choices.hidden = true;
 }
 
-/** Report that symbolic evaluation is still pending implementation. */
-function evaluateSymbolically(): void {
-  if (offer) answerStatus.textContent = 'Symbolic evaluation is unavailable';
+/**
+ * Simplify the offered expression while retaining its unresolved variables.
+ * @return Completion of the symbolic evaluation.
+ */
+async function evaluateSymbolically(): Promise<void> {
+  if (!offer) return;
+  const { latex } = offer;
+  hideEvaluationChoices();
+  expression.focus();
+  submittedExpression = expression.value;
+  const response = await runComputation({ operation: 'symbolic', latex, angleUnit, previousAnswer, variables: storedVariables });
+  if (response && latex === expression.getValue('latex-unstyled').trim()) publishResult(response, latex);
 }
 
 /** Save the original expression and switch the mathfield to the first CALC prompt. */
@@ -301,37 +336,37 @@ function promptForVariable(): void {
 }
 
 /**
- * Record a CALC value, advance to the next symbol, or evaluate the completed assignment.
+ * Record an exact CALC value or finish the expression with the last assignment.
  * @param latex Value entered into the temporary MathLive editor.
+ * @return Completion of the current CALC step.
  */
 async function acceptVariableValue(latex: string): Promise<void> {
   const current = calculation;
   if (!current) return;
   const name = current.unknowns[current.index];
-  const request = ++evaluationRequest;
-  const response = await evaluateExpression({
-    operation: 'evaluate', latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
+  const last = current.index === current.unknowns.length - 1;
+  submittedExpression = expression.value;
+  const response = await runComputation({
+    operation: 'calculate', latex, angleUnit, previousAnswer,
+    variables: { ...storedVariables, ...current.values },
+    finalAssignment: last ? { name, latex: current.latex } : undefined,
   });
-  if (request !== evaluationRequest || current !== calculation ||
-      latex !== expression.getValue('latex-unstyled').trim()) return;
-  if (response.kind !== 'answer') {
+  if (!response || current !== calculation || latex !== expression.getValue('latex-unstyled').trim()) return;
+
+  submittedExpression = undefined;
+  if (response.kind === 'invalid-variable') {
     answerStatus.textContent = 'Enter a number for ' + name;
-    return;
-  }
-  current.values[name] = response.answer.value;
-  current.index++;
-  if (current.index < current.unknowns.length) {
+  } else if (last) {
+    restoreCalculation();
+    publishResult(response, current.latex);
+  } else if (response.kind === 'answer') {
+    current.values[name] = response.answer.value;
+    current.index++;
     expression.setValue('', { silenceNotifications: true });
     promptForVariable();
-    return;
+  } else if (response.kind === 'error') {
+    answerStatus.textContent = response.message;
   }
-  restoreCalculation();
-  const outcome = await evaluateExpression({
-    operation: 'evaluate', latex: current.latex, angleUnit, previousAnswer, variables: { ...storedVariables, ...current.values },
-  });
-  if (request !== evaluationRequest) return;
-  if (outcome.kind === 'answer') showAnswer(outcome.answer);
-  else answerStatus.textContent = outcome.kind === 'error' ? outcome.message : 'Unresolved variables';
 }
 
 /** Restore the expression after CALC finishes or the user cancels with AC. */
@@ -346,6 +381,10 @@ function restoreCalculation(): void {
 
 /** Switch the angle unit and update the indicator and its accessible name. */
 function toggleAngleUnit(): void {
+  evaluationRequest++;
+  cancelEvaluation();
+  if (calculation) promptForVariable();
+  else if (answerStatus.textContent === 'Checking expression…') answerStatus.textContent = '';
   angleUnit = angleUnit === 'rad' ? 'deg' : 'rad';
   angleButton.textContent = angleUnit.toUpperCase();
   angleButton.setAttribute('aria-label', angleUnit === 'rad'

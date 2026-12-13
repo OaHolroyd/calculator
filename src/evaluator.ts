@@ -8,11 +8,12 @@ export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>
 
 /** Input and bindings for a calculation submitted to the worker. */
 export type EvaluationRequest = {
-  operation: 'evaluate';
+  operation: 'evaluate' | 'symbolic' | 'calculate';
   latex: string;
   angleUnit: AngleUnit;
   previousAnswer: MathJsonExpression;
   variables: VariableValues;
+  finalAssignment?: { name: string; latex: string };
 } | {
   operation: 'decimal' | 'factorize' | 'engineering';
   value: MathJsonExpression;
@@ -31,7 +32,9 @@ export type Answer = {
 /** A calculation result, a request for variable values, or a displayable error. */
 export type EvaluationResponse =
   | { kind: 'answer'; answer: Answer }
+  | { kind: 'symbolic'; latex: string }
   | { kind: 'variables'; names: readonly string[] }
+  | { kind: 'invalid-variable' }
   | { kind: 'formatted'; latex: string; exponent?: number }
   | { kind: 'error'; message: string };
 
@@ -54,7 +57,10 @@ export function evaluateExpression(request: EvaluationRequest): Promise<Evaluati
   cancelEvaluation();
   return new Promise(run);
 
-  /** Start one worker request and watch its deadline. */
+  /**
+   * Start one worker request and watch its deadline.
+   * @param resolve Callback that delivers the request outcome.
+   */
   function run(resolve: (response: EvaluationResponse) => void): void {
     let active: Worker;
     try {
@@ -69,7 +75,11 @@ export function evaluateExpression(request: EvaluationRequest): Promise<Evaluati
     cancelPending = cancel;
     active.addEventListener('message', receive);
     active.addEventListener('error', fail);
-    active.postMessage(request);
+    try {
+      active.postMessage(request);
+    } catch {
+      fail();
+    }
 
     /**
      * Release the listeners and resolve the active request.

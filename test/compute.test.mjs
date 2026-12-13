@@ -29,6 +29,7 @@ test('applies angle units and calculator function conventions', scientificFuncti
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
 test('tries exact calculus before displaying a single numerical estimate', calculus);
 test('formats an answer without changing its underlying value', answerFormats);
+test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */
 function exactNumbers() {
@@ -96,4 +97,23 @@ function answerFormats() {
     { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
     { kind: 'formatted', latex: '1234\\times 10^{0}', exponent: 0 });
+}
+
+/** Verify CALC assignments, their lifetime, and exact symbolic evaluation. */
+function variableOperations() {
+  const response = calculate('1/3', {
+    operation: 'calculate', finalAssignment: { name: 'x', latex: 'x/2' },
+  });
+  assert.equal(response.kind, 'answer');
+  assert.equal(response.answer.latex, '\\frac{1}{6}');
+  const complex = calculate('1+i', {
+    operation: 'calculate', finalAssignment: { name: 'x', latex: 'x^2' },
+  });
+  assert.equal(complex.kind, 'answer');
+  assert.equal(complex.answer.latex, '2\\imaginaryI');
+  assert.deepEqual(calculate('x/2'), { kind: 'variables', names: ['x'] });
+  assert.deepEqual(calculate('1/0', { operation: 'calculate' }), { kind: 'invalid-variable' });
+  assert.deepEqual(calculate('A x + x', { operation: 'symbolic', variables: { A: ['Rational', 1, 2] } }),
+    { kind: 'symbolic', latex: '\\frac{3x}{2}' });
+  expectAnswer('x-x', '0', { operation: 'symbolic' });
 }

@@ -100,7 +100,7 @@ function isDisplayNumber(value: MathJsonExpression): boolean {
  * @return Exact or approximate answer, unresolved variables, or an error.
  */
 export function compute(request: EvaluationRequest): EvaluationResponse {
-  if (request.operation !== 'evaluate') return formatAnswer(request);
+  if ('value' in request) return formatAnswer(request);
   engine.angularUnit = request.angleUnit;
   engine.pushScope();
   try {
@@ -109,45 +109,12 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
       if (value !== undefined) engine.assign(name, engine.expr(value));
     }
 
-    if (!request.latex || request.latex.includes('\\placeholder')) {
-      return { kind: 'error', message: 'Incomplete expression' };
-    }
-
-    const expression = engine.parse(request.latex, { speculative: true });
-    if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
-    if (expression.freeVariables.length > 0) {
-      return { kind: 'variables', names: expression.freeVariables };
-    }
-
-    let exact = expression.evaluate();
-    if (expression.has(calculusOperations) && !isDisplayNumber(exact.json)) {
-      exact = exact.simplify();
-    }
-    const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
-    const evaluated = useExact ? exact : exact.N();
-    const estimated = isFunction(evaluated, 'Measurement');
-    const value = estimated ? evaluated.op1 : evaluated;
-    if (!value.isValid || !value.isNumber || value.isFinite !== true || !isDisplayNumber(value.json)) {
-      return { kind: 'error', message: 'Math error' };
-    }
-
-    const approximation = estimated || (!useExact && expression.has('Integrate'));
-    const exactDisplay = useExact && (!isNumber(value) || value.isExact);
-    const serialized = value.json;
-    const integer = exactDisplay && value.isInteger === true;
-    const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
-      engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
-    const formatted = value.toLatex({
-      digitGroupSeparator: '',
-      digits: exactDisplay ? 'max' : { significant: displaySignificantDigits },
-    });
-    const latex = approximation ? `\\approx ${formatted}` : formatted;
-    return { kind: 'answer', answer: {
-      value: serialized, latex,
-      canApproximate: exactDisplay && !integer && !wholeComplex,
-      canFactorize: integer && (value.re > 1 || value.re < -1),
-      canUseEngineering: value.type.matches('real'),
-    } };
+    const response = evaluate(request.latex, request.operation === 'symbolic');
+    if (request.operation !== 'calculate') return response;
+    if (response.kind !== 'answer') return { kind: 'invalid-variable' };
+    if (!request.finalAssignment) return response;
+    engine.assign(request.finalAssignment.name, engine.expr(response.answer.value));
+    return evaluate(request.finalAssignment.latex, false);
   } catch {
     return { kind: 'error', message: 'Could not complete the calculation' };
   } finally {
@@ -156,11 +123,63 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
 }
 
 /**
+ * Evaluate within the active expression scope.
+ * @param latex Expression to evaluate.
+ * @param symbolic Whether unresolved variables may remain in the result.
+ * @return Numeric or symbolic result, missing variables, or an error.
+ */
+function evaluate(latex: string, symbolic: boolean): EvaluationResponse {
+  if (!latex || latex.includes('\\placeholder')) {
+    return { kind: 'error', message: 'Incomplete expression' };
+  }
+
+  const expression = engine.parse(latex, { speculative: true });
+  if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
+  if (!symbolic && expression.freeVariables.length > 0) {
+    return { kind: 'variables', names: expression.freeVariables };
+  }
+
+  let exact = expression.evaluate();
+  if (symbolic || (expression.has(calculusOperations) && !isDisplayNumber(exact.json))) {
+    exact = exact.simplify();
+  }
+  if (!exact.isValid) return { kind: 'error', message: 'Math error' };
+  if (symbolic && exact.freeVariables.length > 0) {
+    return { kind: 'symbolic', latex: exact.toLatex({ digitGroupSeparator: '', digits: 'max' }) };
+  }
+  const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
+  const evaluated = useExact ? exact : exact.N();
+  const estimated = isFunction(evaluated, 'Measurement');
+  const value = estimated ? evaluated.op1 : evaluated;
+  if (!value.isValid || !value.isNumber || value.isFinite !== true || !isDisplayNumber(value.json)) {
+    return { kind: 'error', message: 'Math error' };
+  }
+
+  const approximation = estimated || (!useExact && expression.has('Integrate'));
+  const exactDisplay = useExact && (!isNumber(value) || value.isExact);
+  const serialized = value.json;
+  const integer = exactDisplay && value.isInteger === true;
+  const wholeComplex = Array.isArray(serialized) && serialized[0] === 'Complex' &&
+    engine.expr(serialized[1]).isInteger === true && engine.expr(serialized[2]).isInteger === true;
+  const formatted = value.toLatex({
+    digitGroupSeparator: '',
+    digits: exactDisplay ? 'max' : { significant: displaySignificantDigits },
+  });
+  const display = approximation ? `\\approx ${formatted}` : formatted;
+  return { kind: 'answer', answer: {
+    value: serialized, latex: display,
+    canApproximate: exactDisplay && !integer && !wholeComplex,
+    canFactorize: integer && (value.re > 1 || value.re < -1),
+    canUseEngineering: value.type.matches('real'),
+  } };
+}
+
+/**
  * Format an existing numeric answer without altering its stored value.
  * @param request Display operation and original answer value.
  * @return Formatted LaTeX or an error when the operation does not apply.
  */
-function formatAnswer(request: Exclude<EvaluationRequest, { operation: 'evaluate' }>): EvaluationResponse {
+function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpression }>): EvaluationResponse {
   try {
     const value = engine.expr(request.value);
     if (request.operation === 'factorize') return factorize(value);

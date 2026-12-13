@@ -1,6 +1,6 @@
 # Calculator
 
-A smartphone-first scientific calculator PWA with offline MathLive expression entry. The current evaluator returns the placeholder result `42` for every calculation action.
+A smartphone-first scientific calculator PWA with offline MathLive expression entry and Compute Engine evaluation. It supports exact arithmetic, complex numbers, calculus, and basic symbolic simplification.
 
 ## Development
 
@@ -15,6 +15,7 @@ npm run dev
 
 ```sh
 npm run typecheck
+npm test
 npm run build
 npm run preview
 ```
