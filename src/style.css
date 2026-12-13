@@ -371,18 +371,18 @@ button:focus-visible {
   min-width: 0;
   min-height: 1.5rem;
   padding-inline: 0.075rem;
-  border: 1px solid #2d2e32;
-  border-radius: 0.65rem;
-  color: #929292;
-  background: #1c1e22;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: #969696;
+  background: transparent;
   font-size: clamp(0.625rem, 3.125vw, 0.75rem);
   font-weight: 600;
+  text-transform: uppercase;
 }
 
 .scientific-tabs [aria-selected="true"] {
-  border-color: #646464;
-  color: #dedede;
-  background: #303030;
+  border-color: var(--highlight-border);
+  color: #d4d4d4;
 }
 
 .keypads {
