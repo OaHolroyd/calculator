@@ -200,7 +200,8 @@ function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpre
     const decimal = (typeof serialized === 'object' && 'num' in serialized
       ? engine.bignum(serialized.num) : engine.bignum(numeric.re)).toPrecision(displaySignificantDigits);
     const digits = decimal.significand.toString().replace('-', '').length;
-    const exponent = request.exponent ?? (decimal.isZero() ? 0 : 3 * Math.floor((decimal.exponent + digits - 1) / 3));
+    const standardExponent = decimal.isZero() ? 0 : 3 * Math.floor((decimal.exponent + digits - 1) / 3);
+    const exponent = (request.exponent ?? standardExponent) + (request.exponentShift ?? 0);
     const coefficient = engine.bignum(`${decimal.significand}e${decimal.exponent - exponent}`);
     const latex = `${coefficient.toFixed(Math.max(0, -coefficient.exponent))}\\times 10^{${exponent}}`;
     return { kind: 'formatted', latex, exponent };

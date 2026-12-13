@@ -18,6 +18,7 @@ export type EvaluationRequest = {
   operation: 'decimal' | 'factorize' | 'engineering';
   value: MathJsonExpression;
   exponent?: number;
+  exponentShift?: number;
 };
 
 /** A reusable value and its default display form. */

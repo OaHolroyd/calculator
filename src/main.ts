@@ -274,7 +274,7 @@ function updateAnswerKeys(): void {
   factorizeButton.disabled = !displayedAnswer?.canFactorize;
   decimalButton.disabled = !displayedAnswer?.canApproximate;
   engineeringButton.disabled = !displayedAnswer?.canUseEngineering;
-  exponentButton.disabled = engineeringExponent === undefined;
+  exponentButton.disabled = engineeringButton.disabled;
 }
 
 /**
@@ -302,9 +302,8 @@ async function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'
   } else if (key === 'frac/decimal') {
     operation = { operation: 'decimal', value: answer.value };
   } else {
-    const exponent = engineeringExponent === undefined ? undefined
-      : engineeringExponent + (key === 'ENG' ? -3 : 3);
-    operation = { operation: 'engineering', value: answer.value, exponent };
+    const exponentShift = key === '<-' ? 3 : engineeringExponent === undefined ? 0 : -3;
+    operation = { operation: 'engineering', value: answer.value, exponent: engineeringExponent, exponentShift };
   }
 
   const response = await runComputation(operation);
