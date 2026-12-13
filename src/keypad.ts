@@ -67,6 +67,7 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   "×": "\\times",
   "÷": "\\div",
   "−": "-",
+  "(-)": "(\\class{calculator-unary-minus}{-})",
   "x/y": "\\frac{x}{y}",
   "^": "x^y",
   "x²": "x^2",

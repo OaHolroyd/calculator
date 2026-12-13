@@ -34,7 +34,7 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   '+': '+',
   '−': '-',
   '.': '.',
-  '(-)': '-',
+  '(-)': '\\class{calculator-unary-minus}{-}',
   ANS: '\\operatorname{Ans}',
   'x²': '#@^2',
   'x³': '#@^3',
@@ -113,6 +113,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
     const style = document.createElement('style');
     style.textContent = `
       .ML__op-group .ML__cmr { font-family: var(--calculator-font); }
+      .calculator-unary-minus { display: inline-block; transform: scaleX(0.65); }
 
       :host([data-placeholder-selected]) .ML__selection { visibility: hidden; }
 
