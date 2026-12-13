@@ -1,5 +1,14 @@
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --calculator-font: KaTeX_SansSerif, sans-serif;
+  --calculator-typeface: "Inter";
+  --calculator-font: var(--calculator-typeface), sans-serif;
   --highlight-background: #404040;
   --highlight-border: #8a8a8a;
   color-scheme: dark;
@@ -283,10 +292,6 @@ button:focus-visible {
   display: inline-block;
   vertical-align: middle;
   pointer-events: none;
-}
-
-.key-math .ML__op-group .ML__cmr {
-  font-family: var(--calculator-font);
 }
 
 .calculator-unary-minus {

@@ -1,0 +1,14 @@
+/* Share the text face across static formulas and the two MathLive shadow roots. */
+.ML__latex :is(.ML__sans, .ML__cmr, .ML__mathbf, .ML__mathit, .ML__mathbfit, .ML__small-delim, .ML__text) {
+  font-family: var(--calculator-typeface), KaTeX_SansSerif, KaTeX_Main, KaTeX_AMS, sans-serif;
+}
+
+/* The small radical must meet the overbar using MathLive's measured glyph. */
+.ML__latex .ML__sqrt-sign .ML__small-delim {
+  font-family: KaTeX_Main;
+}
+
+/* The radicand sets the width of MathLive's overbar. Give the text room at each end. */
+.ML__sqrt-sign + .ML__vlist-t > .ML__vlist-r > .ML__vlist > span:first-child > span:last-child {
+  padding-inline: 0.06em 0.12em;
+}
