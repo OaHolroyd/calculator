@@ -1,5 +1,7 @@
 import { MathfieldElement } from 'mathlive';
 import type { EnabledKeyLabel } from './keypad';
+import './math-font.css';
+import mathTypography from './math-font.css?inline';
 import { configureTemplateEditing, insertTemplate } from './math-templates';
 
 const sansSerif = { fontFamily: 'sans-serif' } as const;
@@ -7,7 +9,7 @@ const sansSerif = { fontFamily: 'sans-serif' } as const;
 /** Keypad actions handled by the MathLive editor. */
 export type ExpressionKey = Exclude<EnabledKeyLabel, '=' | 'FACT' | 'STO' | 'VARS' | 'ENG' | '<-' | 'frac/decimal'>;
 
-const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
+const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL' | '(' | ')'>, string> = {
   '0': '0',
   '1': '1',
   '2': '2',
@@ -27,8 +29,6 @@ const keyLatex: Record<Exclude<ExpressionKey, 'AC' | 'DEL'>, string> = {
   'x/y': '\\frac{#@}{#?}',
   '^': '#@^{#?}',
   i: 'i',
-  '(': '(',
-  ')': ')',
   '×': '\\times',
   '÷': '\\div',
   '+': '+',
@@ -109,10 +109,9 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
   const expression = document.querySelector<MathfieldElement>('#expression')!;
   const result = document.querySelector<MathfieldElement>('#result')!;
   for (const field of [expression, result]) {
-    // MathLive gives named operators such as sin and log their own font.
     const style = document.createElement('style');
     style.textContent = `
-      .ML__op-group .ML__cmr { font-family: var(--calculator-font); }
+      ${mathTypography}
       .calculator-unary-minus { display: inline-block; transform: scaleX(0.65); }
 
       :host([data-placeholder-selected]) .ML__selection { visibility: hidden; }
@@ -144,7 +143,7 @@ export function configureMathDisplay(): { expression: MathfieldElement; result: 
     `;
     field.shadowRoot?.append(style);
   }
-  expression.smartFence = false;
+  expression.smartFence = true;
   expression.letterShapeStyle = 'upright';
   expression.menuItems = [];
   expression.onInsertStyle = mathFont;
@@ -201,6 +200,8 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
     expression.executeCommand('deleteAll');
   } else if (key === 'DEL') {
     expression.executeCommand('deleteBackward');
+  } else if (key === '(' || key === ')') {
+    expression.executeCommand(['typedText', key, { focus: false, feedback: false, simulateKeystroke: true }]);
   } else {
     const latex = keyLatex[key];
     if (key === 'rand' || /#[0@?]/.test(latex)) {
@@ -220,4 +221,37 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
  */
 export function showResult(result: MathfieldElement, latex?: string): void {
   result.setValue(latex === undefined ? '' : `\\mathsf{${latex}}`, { silenceNotifications: true });
+}
+
+/**
+ * Detect when a rendered answer is wider than the result viewport.
+ * @param result Read-only mathfield containing the answer.
+ * @param onOverflow Callback when the formula exceeds the available width.
+ */
+export function observeResultOverflow(result: MathfieldElement, onOverflow: () => void): void {
+  const content = result.shadowRoot?.querySelector<HTMLElement>('[part="content"]');
+  if (!content) return;
+
+  const resize = new ResizeObserver(checkWidth);
+  let formula: Element | null = null;
+  resize.observe(content);
+  new MutationObserver(observeFormula).observe(content, { childList: true });
+  observeFormula();
+
+  /** Observe the new formula after MathLive replaces its rendered content. */
+  function observeFormula(): void {
+    const next = content?.querySelector('.ML__latex') ?? null;
+    if (next === formula) return;
+    if (formula) resize.unobserve(formula);
+    formula = next;
+    if (formula) resize.observe(formula);
+  }
+
+  /** Compare intrinsic formula width with the available width after layout. */
+  function checkWidth(): void {
+    if (!content?.clientWidth || !formula) return;
+    const style = getComputedStyle(content);
+    const available = content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (formula.getBoundingClientRect().width > available + 1) onOverflow();
+  }
 }
