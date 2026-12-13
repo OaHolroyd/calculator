@@ -222,3 +222,36 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
 export function showResult(result: MathfieldElement, latex?: string): void {
   result.setValue(latex === undefined ? '' : `\\mathsf{${latex}}`, { silenceNotifications: true });
 }
+
+/**
+ * Detect when a rendered answer is wider than the result viewport.
+ * @param result Read-only mathfield containing the answer.
+ * @param onOverflow Callback when the formula exceeds the available width.
+ */
+export function observeResultOverflow(result: MathfieldElement, onOverflow: () => void): void {
+  const content = result.shadowRoot?.querySelector<HTMLElement>('[part="content"]');
+  if (!content) return;
+
+  const resize = new ResizeObserver(checkWidth);
+  let formula: Element | null = null;
+  resize.observe(content);
+  new MutationObserver(observeFormula).observe(content, { childList: true });
+  observeFormula();
+
+  /** Observe the new formula after MathLive replaces its rendered content. */
+  function observeFormula(): void {
+    const next = content?.querySelector('.ML__latex') ?? null;
+    if (next === formula) return;
+    if (formula) resize.unobserve(formula);
+    formula = next;
+    if (formula) resize.observe(formula);
+  }
+
+  /** Compare intrinsic formula width with the available width after layout. */
+  function checkWidth(): void {
+    if (!content?.clientWidth || !formula) return;
+    const style = getComputedStyle(content);
+    const available = content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (formula.getBoundingClientRect().width > available + 1) onOverflow();
+  }
+}

@@ -167,7 +167,9 @@ button:focus-visible {
 }
 
 .result math-field::part(content) {
-  justify-content: flex-end;
+  justify-content: safe flex-end;
+  overflow: auto hidden;
+  overscroll-behavior-x: none;
 }
 
 .answer-status {

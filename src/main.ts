@@ -6,7 +6,7 @@ import {
   type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
 import { renderKeypad, type EnabledKeyLabel } from './keypad';
-import { configureMathDisplay, editExpression, showResult } from './math-display';
+import { configureMathDisplay, editExpression, observeResultOverflow, showResult } from './math-display';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
 import type { DisplayOptions, CalculatorSettings } from './settings';
 import { configureVariablesDialog } from './variables-dialog';
@@ -38,6 +38,7 @@ let settings = configureSettingsBar(applySettings);
 let displayedAnswer: Answer | undefined;
 let engineeringExponent: number | undefined;
 let answerMode: AnswerMode = settings.displayMode;
+let canFallBackToEngineering = false;
 let pendingStore: StoredValue | undefined;
 let offer: { latex: string; unknowns: readonly string[] } | undefined;
 let calculation: PendingCalculation | undefined;
@@ -59,6 +60,7 @@ expression.addEventListener('input', handleExpressionInput);
 document.querySelector<HTMLButtonElement>('#choose-calc')!.addEventListener('click', startCalculation);
 document.querySelector<HTMLButtonElement>('#choose-eval')!.addEventListener('click', evaluateSymbolically);
 document.addEventListener('selectstart', preventNativeSelection);
+observeResultOverflow(result, useEngineeringForOverflow);
 
 /**
  * Prevent the browser from starting a native text selection on the calculator.
@@ -283,15 +285,33 @@ function showAnswer(answer: Answer, display: DisplayOptions): void {
     display.complexFormat !== settings.complexFormat) {
     void applyAnswerFormat(answerMode);
   } else {
-    engineeringExponent = answer.exponent;
-    showResult(result, answer.latex);
+    showNumericResult(answer.latex, answerMode, answer.exponent);
   }
+}
+
+/**
+ * Display a numeric presentation and allow a fallback if it is too wide.
+ * @param latex Formatted numeric answer.
+ * @param mode Presentation used for the displayed answer.
+ * @param exponent Current engineering exponent, if any.
+ */
+function showNumericResult(latex: string, mode: AnswerMode, exponent?: number): void {
+  answerMode = mode;
+  engineeringExponent = exponent;
+  canFallBackToEngineering = mode !== 'eng';
+  showResult(result, latex);
+}
+
+/** Reformat a wide numeric answer in engineering notation for this result. */
+function useEngineeringForOverflow(): void {
+  if (canFallBackToEngineering && !answerStatus.textContent) void applyAnswerFormat('eng');
 }
 
 /** Clear the displayed result while retaining the previous answer. */
 function clearResult(): void {
   displayedAnswer = undefined;
   engineeringExponent = undefined;
+  canFallBackToEngineering = false;
   if (result.value) showResult(result);
   updateAnswerKeys();
 }
@@ -331,6 +351,7 @@ function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): voi
 async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<void> {
   const answer = displayedAnswer;
   if (!answer) return;
+  canFallBackToEngineering = false;
   const response = await runComputation({
     operation: mode === 'factorize' ? 'factorize' : 'display',
     value: answer.value, angleUnit: settings.angleUnit, exponent, approximate: answer.approximate,
@@ -338,9 +359,7 @@ async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<v
   });
   if (!response || answer !== displayedAnswer) return;
   if (response.kind === 'formatted') {
-    engineeringExponent = response.exponent;
-    answerMode = mode;
-    showResult(result, response.latex);
+    showNumericResult(response.latex, mode, response.exponent);
     updateAnswerKeys();
   } else if (response.kind === 'error') {
     setAnswerStatus(response.message, true);
