@@ -1,5 +1,6 @@
 import { convertLatexToMarkup } from "mathlive";
 import { variableKeys } from "./calculator-memory";
+import { reciprocalExponentLatex, unaryMinusLatex } from "./math-notation";
 import "mathlive/static.css";
 
 const answerKeys = ["ENG", "<-", "frac/decimal", "FACT", "STO"] as const;
@@ -17,20 +18,18 @@ const scientificRows = {
     ["x²", "x³", "x⁻¹", "10ˣ", "eˣ", "×10ⁿ"],
     ["√", "∛", "ⁿ√", "log", "ln", "logₐ"],
     ["x/y", "^", "x", "e", "π", "i"],
-  ],
-  Trig: [
     ["sin", "cos", "tan", "sin⁻¹", "cos⁻¹", "tan⁻¹"],
-    ["sinh", "cosh", "tanh", "sinh⁻¹", "cosh⁻¹", "tanh⁻¹"],
-    ["°", "atan2", "sinc", "∠", "arg", "conj"],
   ],
   Number: [
     ["mod", "gcd", "lcm", "floor", "ceil", "round"],
     ["min", "max", "sign", "rand", "randInt", "%"],
-    ["nPr", "nCr", "|x|", "x!", "Re", "Im"],
+    ["nPr", "nCr", "|x|", "x!"],
+    ["Re", "Im", "arg", "conj", "∠", "°"],
   ],
   Advanced: [
-    ["∫", "d/dx", "∑", "∏", "lim", "x"],
-    ["Γ", "erf", "erfc", "VARS"],
+    ["∫", "d/dx", "∑", "∏", "lim", "relation"],
+    ["sinh", "cosh", "tanh", "sinh⁻¹", "cosh⁻¹", "tanh⁻¹"],
+    ["atan2", "sinc", "Γ", "erf", "erfc", "VARS"],
     variableKeys,
   ],
 } as const;
@@ -52,16 +51,17 @@ const textKeyLabels = new Set<EnabledKeyLabel>([
 ]);
 
 const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
+  relation: "=",
   "<-": "\\leftarrow",
   "×": "\\times",
   "÷": "\\div",
   "−": "-",
-  "(-)": "(\\class{calculator-unary-minus}{-})",
+  "(-)": `(${unaryMinusLatex})`,
   "x/y": "\\frac{x}{y}",
   "^": "x^y",
   "x²": "x^2",
   "x³": "x^3",
-  "x⁻¹": "x^{-1}",
+  "x⁻¹": `x${reciprocalExponentLatex}`,
   "10ˣ": "10^x",
   eˣ: "e^x",
   "×10ⁿ": "\\times 10^n",
@@ -80,15 +80,15 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
   sin: "\\sin",
   cos: "\\cos",
   tan: "\\tan",
-  "sin⁻¹": "\\sin^{-1}",
-  "cos⁻¹": "\\cos^{-1}",
-  "tan⁻¹": "\\tan^{-1}",
+  "sin⁻¹": `\\sin${reciprocalExponentLatex}`,
+  "cos⁻¹": `\\cos${reciprocalExponentLatex}`,
+  "tan⁻¹": `\\tan${reciprocalExponentLatex}`,
   sinh: "\\sinh",
   cosh: "\\cosh",
   tanh: "\\tanh",
-  "sinh⁻¹": "\\sinh^{-1}",
-  "cosh⁻¹": "\\cosh^{-1}",
-  "tanh⁻¹": "\\tanh^{-1}",
+  "sinh⁻¹": `\\sinh${reciprocalExponentLatex}`,
+  "cosh⁻¹": `\\cosh${reciprocalExponentLatex}`,
+  "tanh⁻¹": `\\tanh${reciprocalExponentLatex}`,
   "°": "{}^{\\circ}",
   atan2: "\\operatorname{atan2}",
   sinc: "\\operatorname{sinc}",
@@ -118,6 +118,7 @@ const keyLabelLatex: Partial<Record<EnabledKeyLabel, string>> = {
 };
 
 const keyNames: Partial<Record<EnabledKeyLabel, string>> = {
+  relation: "Insert equals sign",
   "x/y": "Fraction",
   "^": "Power",
   i: "Imaginary unit",

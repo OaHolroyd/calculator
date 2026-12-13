@@ -8,19 +8,22 @@ export type AngleUnit = CalculatorSettings['angleUnit'];
 export type VariableValues = Readonly<Partial<Record<string, MathJsonExpression>>>;
 
 /** Input and bindings for a calculation submitted to the worker. */
-export type EvaluationRequest = { display?: DisplayOptions } & ({
-  operation: 'evaluate' | 'symbolic' | 'calculate';
+export type EvaluationRequest = { display?: DisplayOptions } & (({
   latex: string;
   angleUnit: AngleUnit;
   previousAnswer: MathJsonExpression;
   variables: VariableValues;
-  finalAssignment?: { name: string; latex: string };
-} | {
+} & (
+  { operation: 'evaluate' | 'symbolic' | 'solve' }
+  | { operation: 'calculate'; finalAssignment?: { name: string; latex: string } }
+  | { operation: 'solve-numeric'; guess: string }
+)) | {
   operation: 'display' | 'decimal' | 'factorize' | 'engineering';
   value: MathJsonExpression;
   angleUnit?: AngleUnit;
   exponent?: number;
   approximate?: boolean;
+  exactPresentation?: string;
 });
 
 /** A reusable value and its default display form. */
@@ -30,6 +33,7 @@ export type Answer = {
   exactLatex: string;
   exponent?: number;
   approximate: boolean;
+  exactPresentation?: string;
   canApproximate: boolean;
   canFactorize: boolean;
   canUseEngineering: boolean;
@@ -40,6 +44,8 @@ export type EvaluationResponse =
   | { kind: 'answer'; answer: Answer }
   | { kind: 'symbolic'; latex: string }
   | { kind: 'variables'; names: readonly string[] }
+  | { kind: 'equation' }
+  | { kind: 'solve-guess' }
   | { kind: 'invalid-variable' }
   | { kind: 'formatted'; latex: string; exponent?: number }
   | { kind: 'error'; message: string };

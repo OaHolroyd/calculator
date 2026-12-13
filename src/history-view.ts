@@ -1,5 +1,6 @@
 import { convertLatexToMarkup, convertLatexToSpeakableText } from 'mathlive';
 import type { CalculationHistoryEntry } from './calculation-history';
+import { formatMathNotation } from './math-notation';
 
 /** Controls for updating the calculation history while it is open. */
 type HistoryView = { refresh: () => void };
@@ -109,7 +110,7 @@ export function configureHistoryView(
  */
 function renderFormula(target: HTMLElement, latex: string): string {
   try {
-    target.innerHTML = convertLatexToMarkup(latex, { letterShapeStyle: 'upright' });
+    target.innerHTML = convertLatexToMarkup(formatMathNotation(latex), { letterShapeStyle: 'upright' });
     return convertLatexToSpeakableText(latex);
   } catch {
     target.textContent = latex;
