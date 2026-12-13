@@ -6,6 +6,8 @@ import { defaultSettings, type DisplayOptions } from './settings.ts';
 
 const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } });
 const calculusOperations = ['Integrate', 'EvaluateAt', 'D', 'Derivative', 'Sum', 'Product', 'Limit'];
+const thousandsSeparator = '{,}';
+const answerDigitGroupSeparator: [string, string] = [thousandsSeparator, ''];
 
 engine.latexSyntax?.addEntries?.([
   { kind: 'infix', latexTrigger: '\\angle', name: 'CalculatorPolar', precedence: 390, associativity: 'none' },
@@ -134,7 +136,7 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
   }
   if (!exact.isValid) return { kind: 'error', message: 'Math error' };
   if (symbolic && getFreeVariables(exact).length > 0) {
-    return { kind: 'symbolic', latex: exact.toLatex({ digitGroupSeparator: '', digits: 'max' }) };
+    return { kind: 'symbolic', latex: exact.toLatex({ digitGroupSeparator: answerDigitGroupSeparator, digits: 'max' }) };
   }
   const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
   const evaluated = useExact ? exact : exact.N();
@@ -158,7 +160,7 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     ...formatted,
     value: serialized,
     latex: approximationPrefix + formatted.latex,
-    exactLatex: approximationPrefix + exactLatex,
+    exactLatex: approximationPrefix + exactLatex.replaceAll(thousandsSeparator, ''),
     approximate: approximation,
     canApproximate: exactDisplay && !integer && !wholeComplex,
     canFactorize: integer && (value.re > 1 || value.re < -1),
@@ -241,7 +243,9 @@ function formatNumber(value: Expression, display: DisplayOptions, exponent?: num
   const numeric = exact ? value : value.N();
   if (!numeric.isNumber || numeric.isFinite !== true) throw new Error('Cannot format a non-finite result');
   if (displayMode === 'frac' || displayMode === 'dec') {
-    return { latex: numeric.toLatex({ digitGroupSeparator: '', digits: exact ? 'max' : { significant: precision } }) };
+    return { latex: numeric.toLatex({
+      digitGroupSeparator: answerDigitGroupSeparator, digits: exact ? 'max' : { significant: precision },
+    }) };
   }
 
   const serialized = numeric.json;
@@ -251,7 +255,9 @@ function formatNumber(value: Expression, display: DisplayOptions, exponent?: num
   const power = decimal.isZero() ? 0 : decimal.exponent + digits - 1;
   const scale = exponent ?? (displayMode === 'eng' ? 3 * Math.floor(power / 3) : power);
   const coefficient = engine.bignum(`${decimal.significand}e${decimal.exponent - scale}`);
-  const latex = `${coefficient.toFixed(Math.max(0, -coefficient.exponent))}\\times 10^{${scale}}`;
+  const fixed = coefficient.toFixed(Math.max(0, -coefficient.exponent));
+  const grouped = fixed.replace(/^-?\d+/, whole => whole.replace(/\B(?=(?:\d{3})+$)/g, thousandsSeparator));
+  const latex = `${grouped}\\times 10^{${scale}}`;
   return displayMode === 'eng' ? { latex, exponent: scale } : { latex };
 }
 
@@ -282,7 +288,7 @@ function factorize(value: Expression): EvaluationResponse {
       remainder /= divisor;
       count++;
     }
-    const prime = factor.toLatex({ digitGroupSeparator: '', digits: 'max' });
+    const prime = factor.toLatex({ digitGroupSeparator: answerDigitGroupSeparator, digits: 'max' });
     if (count > 0) terms.push(count === 1 ? prime : `${prime}^{${count}}`);
   }
   if (remainder !== 1n) return { kind: 'error', message: 'Could not factor the answer' };

@@ -39,7 +39,11 @@ function exactNumbers() {
   expectAnswer('1+2', '3');
   expectAnswer('9\\div6', '\\frac{3}{2}');
   expectAnswer('0.5+0.25', '\\frac{3}{4}');
-  expectAnswer('1.5\\times 10^{-3}', '\\frac{3}{2000}');
+  expectAnswer('1.5\\times 10^{-3}', '\\frac{3}{2{,}000}');
+  const large = calculate('1234567').answer;
+  assert.equal(large.latex, '1{,}234{,}567');
+  assert.equal(large.exactLatex, '1234567');
+  assert.equal(large.value, 1234567);
   expectAnswer('\\sqrt{8}', '2\\sqrt{2}');
   expectAnswer('\\frac{\\pi}{4}', '\\frac{\\pi}{4}');
   expectAnswer('\\sqrt{-1}', '\\imaginaryI');
@@ -74,6 +78,7 @@ function displaySettings() {
   assert.equal(third.exactLatex, '\\frac{1}{3}');
   assert.deepEqual(third.value, ['Rational', 1, 3]);
   expectAnswer('1/3', '0.333333333333333', { display: { ...approximate, precision: 15 } });
+  expectAnswer('-12345.6789', '-12{,}345.6789', { display: { ...approximate, precision: 10 } });
   expectAnswer('0.0001234', '1.234\\times 10^{-4}', { display: { ...approximate, displayMode: 'sci' } });
   expectAnswer('0.0001234', '123.4\\times 10^{-6}', { display: { ...approximate, displayMode: 'eng' } });
   expectAnswer('0', '0\\times 10^{0}', { display: { ...approximate, displayMode: 'sci' } });
@@ -135,12 +140,13 @@ function answerFormats() {
   assert.equal(calculate('\\sin(1)').answer.canApproximate, false);
   for (const latex of ['-1', '0', '1']) assert.equal(calculate(latex).answer.canFactorize, false);
   assert.deepEqual(compute({ operation: 'factorize', value: -12 }), { kind: 'formatted', latex: '-1\\times 2^{2}\\times 3' });
+  assert.deepEqual(compute({ operation: 'factorize', value: 1009 }), { kind: 'formatted', latex: '1{,}009' });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234 }),
     { kind: 'formatted', latex: '1.234\\times 10^{3}', exponent: 3 });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 6 }),
     { kind: 'formatted', latex: '0.001234\\times 10^{6}', exponent: 6 });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
-    { kind: 'formatted', latex: '1234\\times 10^{0}', exponent: 0 });
+    { kind: 'formatted', latex: '1{,}234\\times 10^{0}', exponent: 0 });
 }
 
 /** Verify CALC assignments, their lifetime, and exact symbolic evaluation. */
@@ -160,6 +166,7 @@ function variableOperations() {
   assert.deepEqual(calculate('A x + x', { operation: 'symbolic', variables: { A: ['Rational', 1, 2] } }),
     { kind: 'symbolic', latex: '\\frac{3x}{2}' });
   assert.deepEqual(calculate('D', { operation: 'symbolic' }), { kind: 'symbolic', latex: 'D' });
+  assert.deepEqual(calculate('x+1000', { operation: 'symbolic' }), { kind: 'symbolic', latex: 'x+1{,}000' });
   expectAnswer('1/3', '\\frac{1}{3}', { operation: 'calculate', finalAssignment: { name: 'D', latex: 'D' } });
   expectAnswer('x-x', '0', { operation: 'symbolic' });
 }
