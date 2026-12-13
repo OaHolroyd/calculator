@@ -1,4 +1,4 @@
-import { ComputeEngine, isFunction, isNumber, type Expression } from '@cortex-js/compute-engine';
+import { ComputeEngine, isFunction, isNumber, isSymbol, type Expression } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
 import { isDisplayNumber } from './numeric-value.ts';
@@ -123,8 +123,9 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     '\\operatorname$1{$2}');
   const expression = engine.parse(unstyled, { speculative: true });
   if (!expression.isValid) return { kind: 'error', message: 'Invalid expression' };
-  if (!symbolic && expression.freeVariables.length > 0) {
-    return { kind: 'variables', names: expression.freeVariables };
+  if (!symbolic) {
+    const names = getFreeVariables(expression);
+    if (names.length > 0) return { kind: 'variables', names };
   }
 
   let exact = expression.evaluate();
@@ -132,7 +133,7 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     exact = exact.simplify();
   }
   if (!exact.isValid) return { kind: 'error', message: 'Math error' };
-  if (symbolic && exact.freeVariables.length > 0) {
+  if (symbolic && getFreeVariables(exact).length > 0) {
     return { kind: 'symbolic', latex: exact.toLatex({ digitGroupSeparator: '', digits: 'max' }) };
   }
   const useExact = exact.isNumber === true && isDisplayNumber(exact.json);
@@ -163,6 +164,17 @@ function evaluate(latex: string, symbolic: boolean, display: DisplayOptions): Ev
     canFactorize: integer && (value.re > 1 || value.re < -1),
     canUseEngineering: value.type.matches('real'),
   } };
+}
+
+/**
+ * Find unresolved variables, including the standalone D slot.
+ * @param expression Parsed or simplified calculator expression.
+ * @return Names that need values to evaluate numerically.
+ */
+function getFreeVariables(expression: Expression): readonly string[] {
+  // Compute Engine resolves an unbound, standalone D as its derivative operator.
+  if (isSymbol(expression, 'D') && expression.type.matches('function')) return ['D'];
+  return expression.freeVariables;
 }
 
 /** A displayed number and the current exponent when it supports engineering shifts. */
