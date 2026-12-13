@@ -213,10 +213,10 @@ export function editExpression(expression: MathfieldElement, key: ExpressionKey)
 }
 
 /**
- * Show a numeric result in the read-only mathfield, or empty it if omitted.
+ * Show formatted LaTeX in the read-only mathfield, or clear it if omitted.
  * @param result Mathfield that displays the result.
- * @param value Evaluation result to display.
+ * @param latex Evaluation result to display.
  */
-export function showResult(result: MathfieldElement, value?: number): void {
-  result.setValue(value === undefined ? '' : `\\mathsf{${value}}`, { silenceNotifications: true });
+export function showResult(result: MathfieldElement, latex?: string): void {
+  result.setValue(latex === undefined ? '' : `\\mathsf{${latex}}`, { silenceNotifications: true });
 }

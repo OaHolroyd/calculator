@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compute } from '../src/compute.ts';
+
+/**
+ * Evaluate input with the calculator's default bindings.
+ * @param {string} latex The expression to calculate.
+ * @param {object} options Overrides for the angle or variable state.
+ * @return {object} The calculation response.
+ */
+function calculate(latex, options = {}) {
+  return compute({ latex, angleUnit: 'rad', previousAnswer: 0, variables: {}, ...options });
+}
+
+/**
+ * Check the answer shown for a numeric expression.
+ * @param {string} latex The expression to calculate.
+ * @param {string} expected Expected display LaTeX.
+ * @param {object} options Overrides for the calculation state.
+ */
+function expectAnswer(latex, expected, options) {
+  const response = calculate(latex, options);
+  assert.equal(response.kind, 'answer', JSON.stringify(response));
+  assert.equal(response.answer.latex, expected);
+}
+
+test('evaluates exact numbers and formats approximations', exactNumbers);
+test('applies angle units and calculator function conventions', scientificFunctions);
+test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
+
+/** Verify exact arithmetic, decimal inputs, and bounded display precision. */
+function exactNumbers() {
+  expectAnswer('1+2', '3');
+  expectAnswer('9\\div6', '\\frac{3}{2}');
+  expectAnswer('0.5+0.25', '\\frac{3}{4}');
+  expectAnswer('1.5\\times 10^{-3}', '\\frac{3}{2000}');
+  expectAnswer('\\sqrt{8}', '2\\sqrt{2}');
+  expectAnswer('\\frac{\\pi}{4}', '\\frac{\\pi}{4}');
+  expectAnswer('\\sqrt{-1}', '\\imaginaryI');
+  expectAnswer('\\sin(1)', '0.8414709848');
+}
+
+/** Verify explicit angles, inverse trig, polar input, modulo, and random bounds. */
+function scientificFunctions() {
+  expectAnswer('\\sin(30)', '\\frac{1}{2}', { angleUnit: 'deg' });
+  expectAnswer('\\sin(30^{\\circ})', '\\frac{1}{2}');
+  expectAnswer('\\operatorname{atan2}(1,-1)', '\\frac{3\\pi}{4}');
+  expectAnswer('2\\angle30', '\\sqrt{3}+\\imaginaryI', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{sinc}(0)', '1', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{sinc}(2)', '0.4546487134', { angleUnit: 'deg' });
+  expectAnswer('\\operatorname{mod}(-7,-3)', '2');
+  expectAnswer('\\operatorname{randInt}(4,4)', '4');
+  expectAnswer('\\operatorname{nPr}(5,2)', '20');
+  expectAnswer('\\Gamma(5)', '24');
+  expectAnswer('\\operatorname{erfc}(1)', '0.1572992071');
+}
+
+/** Verify exact reuse, missing variable detection, and rejection of bad inputs. */
+function bindingsAndErrors() {
+  expectAnswer('\\operatorname{Ans}\\times 3', '1', { previousAnswer: ['Rational', 1, 3] });
+  expectAnswer('2A', '\\frac{2}{3}', { variables: { A: ['Rational', 1, 3] } });
+  assert.deepEqual(calculate('A+x'), { kind: 'variables', names: ['A', 'x'] });
+  assert.deepEqual(calculate('\\frac{1}{\\placeholder{}}'), { kind: 'error', message: 'Incomplete expression' });
+  for (const latex of ['1\\div0', '1+', '\\operatorname{randInt}(4,3)']) {
+    assert.equal(calculate(latex).kind, 'error');
+  }
+}
