@@ -1,4 +1,4 @@
-import { ComputeEngine, isNumber, type Expression } from '@cortex-js/compute-engine';
+import { ComputeEngine, isFunction, isNumber, type Expression } from '@cortex-js/compute-engine';
 import type { MathJsonExpression } from '@cortex-js/compute-engine/math-json';
 import type { EvaluationRequest, EvaluationResponse } from './evaluator.ts';
 
@@ -7,6 +7,7 @@ const engine = new ComputeEngine({ latexOptions: { parseNumbers: 'rational' } })
 const displayOperations = new Set(['Add', 'Subtract', 'Negate', 'Multiply', 'Divide',
   'Rational', 'Power', 'Root', 'Sqrt', 'Square', 'Complex']);
 const displayConstants = new Set(['Pi', 'ExponentialE', 'ImaginaryUnit']);
+const calculusOperations = ['Integrate', 'EvaluateAt', 'D', 'Derivative', 'Sum', 'Product', 'Limit'];
 
 engine.latexSyntax?.addEntries?.([
   { kind: 'infix', latexTrigger: '\\angle', name: 'CalculatorPolar', precedence: 390, associativity: 'none' },
@@ -117,18 +118,25 @@ export function compute(request: EvaluationRequest): EvaluationResponse {
       return { kind: 'variables', names: expression.freeVariables };
     }
 
-    const exact = expression.evaluate();
+    let exact = expression.evaluate();
+    if (expression.has(calculusOperations) && !isDisplayNumber(exact.json)) {
+      exact = exact.simplify();
+    }
     const useExact = exact.isNumber && isDisplayNumber(exact.json);
-    const value = useExact ? exact : exact.N();
+    const evaluated = useExact ? exact : exact.N();
+    const estimated = isFunction(evaluated, 'Measurement');
+    const value = estimated ? evaluated.op1 : evaluated;
     if (!value.isValid || !value.isNumber || value.isFinite !== true || !isDisplayNumber(value.json)) {
       return { kind: 'error', message: 'Math error' };
     }
 
-    const latex = value.toLatex({
+    const approximation = estimated || (!useExact && expression.has('Integrate'));
+    const formatted = value.toLatex({
       digitGroupSeparator: '',
       digits: useExact && (!isNumber(value) || value.isExact)
         ? 'max' : { significant: displaySignificantDigits },
     });
+    const latex = approximation ? `\\approx ${formatted}` : formatted;
     return { kind: 'answer', answer: { value: value.json, latex } };
   } catch {
     return { kind: 'error', message: 'Could not complete the calculation' };

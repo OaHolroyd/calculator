@@ -27,6 +27,7 @@ function expectAnswer(latex, expected, options) {
 test('evaluates exact numbers and formats approximations', exactNumbers);
 test('applies angle units and calculator function conventions', scientificFunctions);
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
+test('tries exact calculus before displaying a single numerical estimate', calculus);
 
 /** Verify exact arithmetic, decimal inputs, and bounded display precision. */
 function exactNumbers() {
@@ -64,4 +65,16 @@ function bindingsAndErrors() {
   for (const latex of ['1\\div0', '1+', '\\operatorname{randInt}(4,3)']) {
     assert.equal(calculate(latex).kind, 'error');
   }
+}
+
+/** Verify exact calculus templates, numerical fallback, and divergent integrals. */
+function calculus() {
+  expectAnswer('\\int_{0}^{1}{x^2}\\,\\mathrm{d}x', '\\frac{1}{3}');
+  expectAnswer('\\int_{0}^{1}{e^{-x^2}}\\,\\mathrm{d}x', '\\approx 0.7468241328');
+  expectAnswer('2\\int_{0}^{1}{e^{-x^4}}\\,\\mathrm{d}x', '\\approx 1.68967719');
+  expectAnswer('\\left.\\frac{\\mathrm{d}}{\\mathrm{d}x}\\left(x^2\\right)\\right|_{x=3}', '6');
+  expectAnswer('\\sum_{x=1}^{4}{x}', '10', { variables: { x: 80 } });
+  expectAnswer('\\prod_{x=1}^{4}{x}', '24');
+  expectAnswer('\\lim_{x\\to0}{\\frac{\\sin(x)}{x}}', '1');
+  assert.deepEqual(calculate('\\int_{0}^{1}{1/x}\\,\\mathrm{d}x'), { kind: 'error', message: 'Math error' });
 }
