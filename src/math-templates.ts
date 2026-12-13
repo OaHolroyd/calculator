@@ -18,6 +18,33 @@ type Template = { range: Range; slots: Slot[] };
 type Deletion = { range: Range; latex: string } | number | false;
 
 /**
+ * Restore a saved expression with fresh IDs for its calculator templates.
+ * @param field Mathfield receiving the saved input.
+ * @param latex Saved LaTeX, including template and slot metadata.
+ */
+export function restoreTemplateExpression(field: MathfieldElement, latex: string): void {
+  const ids = new Map<string, number>();
+  const markers = /(\\htmlData\{calculator-)(\d+)(?=-(?:template|slot-\d+)=)/g;
+  field.setValue(latex.replace(markers, replaceId), { silenceNotifications: true });
+
+  /**
+   * Assign the same new ID to a template and each of its slots.
+   * @param _marker Complete match through the original ID.
+   * @param prefix LaTeX up to the ID.
+   * @param previousId Template ID in the saved expression.
+   * @return Marker prefix and its replacement ID.
+   */
+  function replaceId(_marker: string, prefix: string, previousId: string): string {
+    let id = ids.get(previousId);
+    if (id === undefined) {
+      id = nextTemplateId++;
+      ids.set(previousId, id);
+    }
+    return prefix + id;
+  }
+}
+
+/**
  * Insert a calculator template with persistent markers for its editable slots.
  * @param field Mathfield receiving the template.
  * @param latex Template containing MathLive argument and placeholder tokens.
