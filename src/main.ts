@@ -8,8 +8,10 @@ import {
   cancelEvaluation, evaluateExpression,
   type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
+import { configureHistoryView } from './history-view';
 import { renderKeypad, type EnabledKeyLabel } from './keypad';
 import { configureMathDisplay, editExpression, observeResultOverflow, showResult } from './math-display';
+import { restoreTemplateExpression } from './math-templates';
 import { configureSettingsBar, type SettingKey } from './settings-bar';
 import type { DisplayOptions, CalculatorSettings } from './settings';
 import { configureVariablesDialog } from './variables-dialog';
@@ -37,6 +39,7 @@ const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
 const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
 const memory = loadCalculatorMemory();
 const history = loadCalculationHistory();
+const historyView = configureHistoryView(history, recallExpression, clearHistory);
 const variablesDialog = configureVariablesDialog(memory, handleKey, saveVariableChanges);
 let settings = configureSettingsBar(applySettings);
 let displayedAnswer: Answer | undefined;
@@ -204,6 +207,26 @@ function handleExpressionInput(): void {
 }
 
 /**
+ * Replace the current input with a saved expression and resume editing at its end.
+ * @param latex Editable expression LaTeX from history.
+ */
+function recallExpression(latex: string): void {
+  calculation = undefined;
+  submittedExpression = undefined;
+  restoreTemplateExpression(expression, latex);
+  handleExpressionInput();
+  expression.focus();
+  expression.position = expression.lastOffset;
+}
+
+/** Remove saved history while preserving the current calculation and memory. */
+function clearHistory(): void {
+  history.length = 0;
+  currentHistoryEntry = undefined;
+  saveCalculationHistory(history);
+}
+
+/**
  * Evaluate known inputs or offer CALC and EVAL for unresolved symbols.
  * @return Completion of the variable check and its resulting action.
  */
@@ -259,12 +282,14 @@ function publishResult(response: EvaluationResponse, latex: string, display: Dis
   if (response.kind === 'answer') {
     currentHistoryEntry = addHistoryEntry(history, expression.value, response.answer.latex);
     showAnswer(response.answer, display);
+    historyView.refresh();
     return;
   }
   clearResult();
   if (response.kind === 'symbolic') {
     addHistoryEntry(history, expression.value, response.latex);
     showResult(result, response.latex);
+    historyView.refresh();
     return;
   }
   submittedExpression = undefined;
@@ -310,6 +335,7 @@ function showNumericResult(latex: string, mode: AnswerMode, exponent?: number): 
   if (currentHistoryEntry && currentHistoryEntry.answer !== latex) {
     currentHistoryEntry.answer = latex;
     saveCalculationHistory(history);
+    historyView.refresh();
   }
 }
 

@@ -13,7 +13,13 @@
   <body>
     <div class="status-bar-background" aria-hidden="true"></div>
     <main class="calculator" aria-label="Calculator">
-      <div id="calculator-settings" class="settings" role="group" aria-label="Calculator settings"></div>
+      <div class="top-bar">
+        <div id="calculator-settings" class="settings" role="group" aria-label="Calculator settings"></div>
+        <button type="button" id="toggle-history" class="history-toggle" aria-label="History"
+          aria-controls="calculation-history" aria-expanded="false">
+          <span class="history-clock" aria-hidden="true"></span>
+        </button>
+      </div>
       <div class="display">
         <math-field id="expression" class="expression" aria-label="Expression"
           math-virtual-keyboard-policy="manual"></math-field>
@@ -27,6 +33,13 @@
             <math-field id="result" read-only></math-field>
           </div>
         </div>
+        <section id="calculation-history" class="history" aria-label="Calculation history" hidden>
+          <button type="button" id="clear-history" class="clear-history">Clear history</button>
+          <div id="history-scroll" class="history-scroll">
+            <p id="history-empty" class="history-empty">No calculations yet</p>
+            <ol id="history-entries" class="history-entries" role="list"></ol>
+          </div>
+        </section>
       </div>
       <div id="scientific-tabs" class="scientific-tabs" role="tablist" aria-label="Scientific functions"></div>
       <div id="keypads" class="keypads">
@@ -34,6 +47,14 @@
         <div id="fixed-keypad" class="keypad fixed-keypad" role="group" aria-label="Fixed keypad"></div>
       </div>
     </main>
+    <template id="history-entry">
+      <li>
+        <button type="button" class="history-entry">
+          <span class="history-expression" aria-hidden="true"></span>
+          <span class="history-answer" aria-hidden="true"></span>
+        </button>
+      </li>
+    </template>
     <dialog id="variables-dialog" class="variables-dialog" aria-labelledby="variables-title">
       <header class="variables-header">
         <h2 id="variables-title">Variables</h2>
