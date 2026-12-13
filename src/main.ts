@@ -2,6 +2,9 @@ import {
   getVariableBindings, isVariableKey, loadCalculatorMemory, saveCalculatorMemory, type StoredValue,
 } from './calculator-memory';
 import {
+  addHistoryEntry, loadCalculationHistory, saveCalculationHistory, type CalculationHistoryEntry,
+} from './calculation-history';
+import {
   cancelEvaluation, evaluateExpression,
   type Answer, type EvaluationRequest, type EvaluationResponse,
 } from './evaluator';
@@ -33,9 +36,11 @@ const { expression, result } = configureMathDisplay();
 const answerStatus = document.querySelector<HTMLElement>('#answer-status')!;
 const choices = document.querySelector<HTMLElement>('#evaluation-choices')!;
 const memory = loadCalculatorMemory();
+const history = loadCalculationHistory();
 const variablesDialog = configureVariablesDialog(memory, handleKey, saveVariableChanges);
 let settings = configureSettingsBar(applySettings);
 let displayedAnswer: Answer | undefined;
+let currentHistoryEntry: CalculationHistoryEntry | undefined;
 let engineeringExponent: number | undefined;
 let answerMode: AnswerMode = settings.displayMode;
 let canFallBackToEngineering = false;
@@ -252,11 +257,13 @@ async function runComputation(request: EvaluationRequest): Promise<EvaluationRes
  */
 function publishResult(response: EvaluationResponse, latex: string, display: DisplayOptions): void {
   if (response.kind === 'answer') {
+    currentHistoryEntry = addHistoryEntry(history, expression.value, response.answer.latex);
     showAnswer(response.answer, display);
     return;
   }
   clearResult();
   if (response.kind === 'symbolic') {
+    addHistoryEntry(history, expression.value, response.latex);
     showResult(result, response.latex);
     return;
   }
@@ -300,6 +307,10 @@ function showNumericResult(latex: string, mode: AnswerMode, exponent?: number): 
   engineeringExponent = exponent;
   canFallBackToEngineering = mode !== 'eng';
   showResult(result, latex);
+  if (currentHistoryEntry && currentHistoryEntry.answer !== latex) {
+    currentHistoryEntry.answer = latex;
+    saveCalculationHistory(history);
+  }
 }
 
 /** Reformat a wide numeric answer in engineering notation for this result. */
@@ -310,6 +321,7 @@ function useEngineeringForOverflow(): void {
 /** Clear the displayed result while retaining the previous answer. */
 function clearResult(): void {
   displayedAnswer = undefined;
+  currentHistoryEntry = undefined;
   engineeringExponent = undefined;
   canFallBackToEngineering = false;
   if (result.value) showResult(result);
