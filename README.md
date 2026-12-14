@@ -16,6 +16,7 @@ GitHub Actions runs the tests, type check, and production build on pull requests
 ## Production build
 
 The service worker runs in the production build.
+The build ships the [app license](LICENSE) as `LICENSE.txt` and the notices for bundled software and fonts as `THIRD-PARTY-NOTICES.txt`.
 
 ```sh
 npm run typecheck
