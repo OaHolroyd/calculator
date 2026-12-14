@@ -641,7 +641,7 @@ button:focus-visible {
 
 .constant-choice {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
+  grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--key-gap);
   width: 100%;
@@ -654,6 +654,13 @@ button:focus-visible {
 
 .constant-symbol {
   font-size: 1rem;
+}
+
+.constant-unit {
+  justify-self: end;
+  color: #aaa;
+  font-size: 0.8em;
+  white-space: nowrap;
 }
 
 .no-constants {

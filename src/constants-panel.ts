@@ -22,10 +22,11 @@ export function configureConstantsPanel(onInsert: (latex: string) => void): void
   /**
    * Build a constant row and its searchable text.
    * @param constant Bundled symbol and name for this row.
+   * @param index Position in the catalog, used to identify the unit description.
    * @return Row and normalized search text.
    */
-  function createRow(constant: (typeof scientificConstants)[number]): { row: HTMLLIElement; keywords: string } {
-    const { latex, name, symbol, aliases = '' } = constant;
+  function createRow(constant: (typeof scientificConstants)[number], index: number): { row: HTMLLIElement; keywords: string } {
+    const { latex, name, symbol, unit, aliases = '' } = constant;
     const displayLatex = formatMathNotation(latex);
     const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
     row.querySelector('.constant-symbol')!.innerHTML = convertLatexToMarkup(`\\mathsf{${displayLatex}}`, {
@@ -33,6 +34,12 @@ export function configureConstantsPanel(onInsert: (latex: string) => void): void
     });
     row.querySelector('.constant-name')!.textContent = name;
     const button = row.querySelector('button')!;
+    if (unit) {
+      const unitLabel = row.querySelector<HTMLElement>('.constant-unit')!;
+      unitLabel.textContent = unit;
+      unitLabel.id = 'constant-unit-' + index;
+      button.setAttribute('aria-describedby', unitLabel.id);
+    }
     button.addEventListener('click', insert);
     list.append(row);
     return { row, keywords: normalizeSearch(`${symbol} ${name} ${aliases}`) };

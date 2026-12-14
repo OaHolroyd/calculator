@@ -140,6 +140,29 @@ function scientificConstantBindings() {
   expectAnswer('\\Phi_0\\operatorname*{K}_{J}', '1');
   expectAnswer('\\operatorname{n}_0\\operatorname{V}_{m}-\\operatorname{N}_{A}', '0');
   expectAnswer('\\pi\\operatorname{pc}/\\operatorname{au}', '648{,}000');
+  const gramsPerOunce = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{oz}}^{\\mathrm{g}}';
+  expectAnswer(`16\\times ${gramsPerOunce}-453.59237`, '0');
+  expectAnswer(`453.59237\\div ${gramsPerOunce}`, '16');
+  expectAnswer(`C+${gramsPerOunce}-28.349523125`, '7', { variables: { C: 7 } });
+  const usFluidOunce = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{US\\,fl\\,oz}}^{\\mathrm{mL}}';
+  const imperialFluidOunce = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{Imp\\,fl\\,oz}}^{\\mathrm{mL}}';
+  expectAnswer(`128\\times ${usFluidOunce}-3785.411784`, '0');
+  expectAnswer(`160\\times ${imperialFluidOunce}-4546.09`, '0');
+  const usCup = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{US\\,cup}}^{\\mathrm{mL}}';
+  const usTablespoon = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{US\\,tbsp}}^{\\mathrm{mL}}';
+  const usTeaspoon = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{US\\,tsp}}^{\\mathrm{mL}}';
+  expectAnswer(`${usCup}-8\\times ${usFluidOunce}`, '0');
+  expectAnswer(`16\\times ${usTablespoon}-${usCup}`, '0');
+  expectAnswer(`3\\times ${usTeaspoon}-${usTablespoon}`, '0');
+  const joulesPerElectronvolt = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{eV}}^{\\mathrm{J}}';
+  expectAnswer(`2\\times ${joulesPerElectronvolt}`, '3.204353268\\times 10^{-19}', sci);
+  const squareMetersPerSquareFoot = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{ft}^2}^{\\mathrm{m}^2}';
+  const hectaresPerAcre = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{ac}}^{\\mathrm{ha}}';
+  expectAnswer(`43560\\times ${squareMetersPerSquareFoot}-10000\\times ${hectaresPerAcre}`, '0');
+  const speedPerKnot = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{kn}}^{\\mathrm{km/h}}';
+  expectAnswer(`18.52\\div ${speedPerKnot}`, '10');
+  const kilopascalsPerPsi = '\\operatorname*{\\mathrm{C}}\\nolimits_{\\mathrm{psi}}^{\\mathrm{kPa}}';
+  expectAnswer(`${kilopascalsPerPsi}\\times 1000(0.0254)^2-4.4482216152605`, '0');
   assert.equal(calculate('e').answer.value, 'ExponentialE');
 }
 
