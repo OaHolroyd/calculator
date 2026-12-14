@@ -641,7 +641,7 @@ button:focus-visible {
 
 .constant-choice {
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(2.5rem, max-content) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--key-gap);
   width: 100%;

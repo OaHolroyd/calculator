@@ -1,4 +1,4 @@
-/** Symbol, name, and SI unit shown in the picker, with an optional custom engine binding. */
+/** Symbol, name, and unit shown in the picker, with an optional custom engine binding. */
 type ScientificConstant = {
   latex: string;
   symbol: string;
@@ -581,4 +581,93 @@ export const scientificConstants: readonly ScientificConstant[] = [
     aliases: "planck unit of temperature",
     binding: { name: "CalculatorPlanckTemperature", value: 1.416784e32 },
   },
+  // Exact conversion factors. The subscript is the source unit.
+  conversionFactor("oz", "g", "Grams per ounce", "28.349523125", "avoirdupois mass ounces grams"),
+  conversionFactor("lb", "kg", "Kilograms per pound", "0.45359237", "avoirdupois mass pounds lbs kilos"),
+  conversionFactor("st", "kg", "Kilograms per stone", "6.35029318", "mass stones kilos"),
+  conversionFactor("in", "cm", "Centimeters per inch", "2.54", "length inches centimetres"),
+  conversionFactor("ft", "m", "Meters per foot", "0.3048", "length feet metres"),
+  conversionFactor("yd", "m", "Meters per yard", "0.9144", "length yards metres"),
+  conversionFactor("mi", "km", "Kilometers per mile", "1.609344", "length miles kilometres"),
+  conversionFactor("US fl oz", "mL", "Milliliters per US fluid ounce", "29.5735295625",
+    "volume American customary liquid fluid ounces floz millilitres"),
+  conversionFactor("Imp fl oz", "mL", "Milliliters per Imperial fluid ounce", "28.4130625",
+    "volume UK British liquid fluid ounces floz millilitres"),
+  conversionFactor("US pt", "mL", "Milliliters per US liquid pint", "473.176473",
+    "volume American customary pints millilitres"),
+  conversionFactor("Imp pt", "mL", "Milliliters per Imperial pint", "568.26125",
+    "volume UK British pints millilitres"),
+  conversionFactor("US gal", "L", "Liters per US liquid gallon", "3.785411784",
+    "volume American customary gallons litres"),
+  conversionFactor("Imp gal", "L", "Liters per Imperial gallon", "4.54609",
+    "volume UK British gallons litres"),
+  conversionFactor("US cup", "mL", "Milliliters per US customary cup", "236.5882365",
+    "volume cooking recipe American cups millilitres"),
+  conversionFactor("US tbsp", "mL", "Milliliters per US customary tablespoon", "14.78676478125",
+    "volume cooking recipe American tablespoons tbs millilitres"),
+  conversionFactor("US tsp", "mL", "Milliliters per US customary teaspoon", "4.92892159375",
+    "volume cooking recipe American teaspoons millilitres"),
+  conversionFactor("nmi", "km", "Kilometers per nautical mile", "1.852",
+    "length navigation nautical miles NM kilometres"),
+  conversionFactor("kn", "km/h", "Kilometers per hour per knot", "1.852",
+    "speed navigation knots kt kts kmh kph kilometres"),
+  conversionFactor("mph", "km/h", "Kilometers per hour per mph", "1.609344",
+    "speed miles per hour mi/h kmh kph kilometres"),
+  conversionFactor("fathom", "m", "Meters per fathom", "1.8288",
+    "length depth navigation fathoms ftm metres"),
+  conversionFactor("ch", "m", "Meters per chain", "20.1168",
+    "length land chains Gunter surveying international foot metres"),
+  conversionFactor("fur", "m", "Meters per furlong", "201.168",
+    "length furlongs international foot metres"),
+  conversionFactor("ac", "ha", "Hectares per acre", "0.40468564224",
+    "land area acres hectares international foot"),
+  conversionFactor("ha", "m²", "Square meters per hectare", "10000",
+    "land area hectares m2 m^2 square metres"),
+  conversionFactor("ft²", "m²", "Square meters per square foot", "0.09290304",
+    "area square feet sqft sq ft ft2 ft^2 m2 m^2 square metres"),
+  conversionFactor("psi", "kPa", "Kilopascals per psi", "\\frac{4.4482216152605}{1000(0.0254)^2}",
+    "pressure pounds force per square inch lbf/in2"),
+  conversionFactor("bar", "kPa", "Kilopascals per bar", "100", "pressure bars kilopascals"),
+  conversionFactor("atm", "kPa", "Kilopascals per standard atmosphere", "101.325",
+    "pressure atmospheres kilopascals"),
+  conversionFactor("kWh", "MJ", "Megajoules per kilowatt-hour", "3.6",
+    "energy kilowatt hours kW h kW·h megajoules"),
+  conversionFactor("eV", "J", "Joules per electronvolt", "\\operatorname*{e}_{el}",
+    "energy electron volt particle physics electronvolts"),
 ];
+
+/**
+ * Create a searchable factor for multiplying from the source unit to the destination unit.
+ * @param source Unit shown in the subscript.
+ * @param destination Unit shown in the superscript.
+ * @param name Conversion factor name for display and search.
+ * @param value Exact magnitude in destination units per source unit, written as LaTeX.
+ * @param aliases Additional search terms.
+ * @return Catalog entry with an exact numeric binding.
+ */
+function conversionFactor(
+  source: string, destination: string, name: string, value: string, aliases: string,
+): ScientificConstant {
+  const numerator = destination.includes("/") ? `(${destination})` : destination;
+  const unit = `${numerator}/${source}`;
+  const bindingSuffix = (source + destination).normalize("NFKC").replaceAll("/", "Per").replace(/ /g, "");
+  return {
+    latex: `\\operatorname*{C}_{${uprightUnitLatex(source)}}^{${uprightUnitLatex(destination)}}`,
+    symbol: unit,
+    name,
+    unit,
+    aliases: `conversion factor ${source} to ${destination} ${aliases}`,
+    binding: { name: `CalculatorConversion${bindingSuffix}`, value },
+  };
+}
+
+/**
+ * Typeset a unit upright using the same form MathLive serializes.
+ * @param unit Catalog unit symbol with optional spaces or a square exponent.
+ * @return LaTeX for the unit within a conversion factor script.
+ */
+function uprightUnitLatex(unit: string): string {
+  const symbol = unit.replace(/²$/, "").replaceAll(" ", "\\,");
+  const exponent = unit.endsWith("²") ? "^2" : "";
+  return `\\mathrm{${symbol}}${exponent}`;
+}
