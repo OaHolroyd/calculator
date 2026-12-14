@@ -35,7 +35,7 @@ type PendingCalculation = SavedExpression & {
 };
 
 /** Presentation currently applied to the answer on screen. */
-type AnswerMode = DisplayOptions['displayMode'] | 'factorize';
+type AnswerMode = DisplayOptions['displayMode'] | 'mixed' | 'factorize';
 
 /** Actions available for the last submitted input. */
 type EvaluationOffer = { latex: string } & (
@@ -450,7 +450,9 @@ function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): voi
   if (key === 'FACT') {
     void applyAnswerFormat('factorize');
   } else if (key === 'frac/decimal') {
-    void applyAnswerFormat(answerMode === 'dec' ? 'frac' : 'dec');
+    const mode = answerMode === 'dec' ? 'frac'
+      : answerMode === 'frac' && displayedAnswer?.canUseMixedFraction ? 'mixed' : 'dec';
+    void applyAnswerFormat(mode);
   } else {
     const exponent = engineeringExponent === undefined ? undefined
       : engineeringExponent + (key === 'ENG' ? -3 : 3);
@@ -460,7 +462,7 @@ function formatDisplayedAnswer(key: 'FACT' | 'ENG' | '<-' | 'frac/decimal'): voi
 
 /**
  * Render the stored numeric answer in a requested form without reevaluating the input.
- * @param mode Display mode or prime factorization.
+ * @param mode Display mode, mixed fraction, or prime factorization.
  * @param exponent Engineering exponent when shifting an existing display.
  * @return Completion of the current display update.
  */
@@ -468,11 +470,12 @@ async function applyAnswerFormat(mode: AnswerMode, exponent?: number): Promise<v
   const answer = displayedAnswer;
   if (!answer) return;
   canFallBackToEngineering = false;
+  const specialFormat = mode === 'mixed' || mode === 'factorize';
   const response = await runComputation({
-    operation: mode === 'factorize' ? 'factorize' : 'display',
+    operation: specialFormat ? mode : 'display',
     value: answer.value, angleUnit: settings.angleUnit, exponent, approximate: answer.approximate,
     exactPresentation: answer.exactPresentation,
-    display: { ...settings, displayMode: mode === 'factorize' ? settings.displayMode : mode },
+    display: { ...settings, displayMode: specialFormat ? settings.displayMode : mode },
   });
   if (!response || answer !== displayedAnswer) return;
   if (response.kind === 'formatted') {
