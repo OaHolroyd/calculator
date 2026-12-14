@@ -124,7 +124,7 @@ export function configureAnswerCopy(result: MathfieldElement, showFeedback: (cop
  */
 function answerAsAscii(latex: string): string {
   return convertLatexToAsciiMath(latex.replaceAll('{,}', ''))
-    .replace(/^(-?)\((\d+)\)\/\((\d+)\)$/, '$1$2/$3')
+    .replace(/^(-?(?:\d+ )?)\((\d+)\)\/\((\d+)\)$/, '$1$2/$3')
     .replace(/\^\(([+-]?\d+)\)/g, '^$1')
     .replaceAll('^@', ' deg')
     .replace(/[^\x00-\x7f]/gu, symbol => asciiSymbols[symbol] ?? `\\u{${symbol.codePointAt(0)!.toString(16)}}`)

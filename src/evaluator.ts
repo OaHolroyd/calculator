@@ -18,7 +18,7 @@ export type EvaluationRequest = { display?: DisplayOptions } & (({
   | { operation: 'calculate'; finalAssignment?: { name: string; latex: string } }
   | { operation: 'solve-numeric'; guess: string }
 )) | {
-  operation: 'display' | 'decimal' | 'factorize' | 'engineering';
+  operation: 'display' | 'decimal' | 'mixed' | 'factorize' | 'engineering';
   value: MathJsonExpression;
   angleUnit?: AngleUnit;
   exponent?: number;
@@ -35,6 +35,7 @@ export type Answer = {
   approximate: boolean;
   exactPresentation?: string;
   canApproximate: boolean;
+  canUseMixedFraction: boolean;
   canFactorize: boolean;
   canUseEngineering: boolean;
 };

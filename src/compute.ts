@@ -358,6 +358,7 @@ function numericAnswer(
     exactLatex: approximationPrefix + exactLatex.replaceAll(thousandsSeparator, ''),
     approximate: approximation,
     canApproximate: exactDisplay && !integer && !wholeComplex,
+    canUseMixedFraction: exactDisplay && !approximation && mixedFractionParts(value) !== undefined,
     canFactorize: integer && (value.re > 1 || value.re < -1),
     canUseEngineering: value.type.matches('real'),
   } };
@@ -386,6 +387,7 @@ function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpre
   try {
     const value = engine.expr(request.value);
     if (request.operation === 'factorize') return factorize(value);
+    if (request.operation === 'mixed') return formatMixedFraction(value);
     const display = request.display ?? defaultSettings;
     if (request.operation === 'engineering' && !value.type.matches('real')) {
       return { kind: 'error', message: 'Engineering notation needs a real answer' };
@@ -400,6 +402,35 @@ function formatAnswer(request: Extract<EvaluationRequest, { value: MathJsonExpre
   } catch {
     return { kind: 'error', message: 'Could not format the answer' };
   }
+}
+
+/**
+ * Split an exact improper fraction into a signed whole part and a positive remainder.
+ * @param value Numeric answer before display rounding.
+ * @return Exact mixed fraction parts when both a whole part and a remainder exist.
+ */
+function mixedFractionParts(value: Expression): [whole: bigint, remainder: bigint, denominator: bigint] | undefined {
+  if (!isNumber(value) || !value.isExact || !value.type.matches('rational') || value.isInteger) return undefined;
+  const [numerator, denominator] = value.numeratorDenominator.map(integerValue);
+  const whole = numerator / denominator;
+  if (whole === 0n) return undefined;
+  const remainder = (numerator < 0n ? -numerator : numerator) % denominator;
+  return [whole, remainder, denominator];
+}
+
+/**
+ * Display the whole part beside its proper fraction without changing the answer's value.
+ * @param value Exact rational answer to display.
+ * @return Mixed fraction LaTeX or an error if the format does not apply.
+ */
+function formatMixedFraction(value: Expression): EvaluationResponse {
+  const parts = mixedFractionParts(value);
+  if (!parts) return { kind: 'error', message: 'Mixed fractions need an exact improper fraction' };
+  const [whole, remainder, denominator] = parts;
+  const options = { digitGroupSeparator: answerDigitGroupSeparator, digits: 'max' } as const;
+  const wholeLatex = engine.number(whole).toLatex(options);
+  const fraction = engine.expr(['Rational', engine.number(remainder), engine.number(denominator)]);
+  return { kind: 'formatted', latex: `${wholeLatex}\\,${fraction.toLatex(options)}` };
 }
 
 /**

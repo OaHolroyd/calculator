@@ -33,6 +33,7 @@ test('evaluates bundled scientific constant symbols and preserves exact relation
 test('preserves exact bindings and reports invalid expressions', bindingsAndErrors);
 test('tries exact calculus before displaying a single numerical estimate', calculus);
 test('formats an answer without changing its underlying value', answerFormats);
+test('formats positive and negative improper fractions as exact mixed numbers', mixedFractionFormats);
 test('applies display settings to new and existing numeric answers', displaySettings);
 test('substitutes exact CALC values and simplifies unresolved symbols', variableOperations);
 test('solves for x with exact roots, stored values, and periodic families', exactEquations);
@@ -243,6 +244,28 @@ function answerFormats() {
     { kind: 'formatted', latex: '0.001234\\times 10^{6}', exponent: 6 });
   assert.deepEqual(compute({ operation: 'engineering', value: 1234, exponent: 0 }),
     { kind: 'formatted', latex: '1{,}234\\times 10^{0}', exponent: 0 });
+}
+
+/** Verify mixed fraction eligibility, signed formatting, and exact large integer arithmetic. */
+function mixedFractionFormats() {
+  for (const [expression, expected] of [
+    ['9/6', '1\\,\\frac{1}{2}'],
+    ['-7/3', '-2\\,\\frac{1}{3}'],
+    ['3001/3', '1{,}000\\,\\frac{1}{3}'],
+    ['100000000000000000001/100000000000000000000', '1\\,\\frac{1}{100{,}000{,}000{,}000{,}000{,}000{,}000}'],
+  ]) {
+    const response = calculate(expression);
+    assert.equal(response.kind, 'answer');
+    const { value, canUseMixedFraction } = response.answer;
+    assert.equal(canUseMixedFraction, true);
+    assert.deepEqual(compute({ operation: 'mixed', value }), { kind: 'formatted', latex: expected });
+  }
+
+  for (const expression of ['1/2', '-1/2', '2', '\\sqrt{2}', '3/2+i', '\\sin(1)']) {
+    const { answer } = calculate(expression);
+    assert.equal(answer.canUseMixedFraction, false, expression);
+    assert.equal(compute({ operation: 'mixed', value: answer.value }).kind, 'error', expression);
+  }
 }
 
 /** Verify CALC assignments, their lifetime, and exact symbolic evaluation. */
